@@ -38,9 +38,9 @@ flowchart TB
     Py -->|"HTTPS env upstream Bearer"| Up2
 ```
 
-**Turn N:** Cursor sends the proxy secret and model. The proxy checks the client, resolves the host from the model string, injects prior-turn reasoning from KV when present, forwards with the server-side provider key, then strips the provider's reasoning field from the response and writes it to KV.
+**Turn N:** Cursor sends the proxy secret and model. The proxy checks the client, resolves the host from the model string, injects prior-turn reasoning from KV when present, forwards with the server-side provider key, then strips the provider's reasoning field from the response and writes it to KV. For streaming responses, reasoning is also snapshotted during the stream so very fast follow-up requests can still recover it.
 
-**Turn N+1:** The proxy reads KV and injects stored reasoning into the right assistant slots before calling the provider again. DeepSeek and Kimi use `reasoning_content`; MiniMax requests are sent with `reasoning_split: true` and use `reasoning_details`.
+**Turn N+1:** The proxy reads KV and injects stored reasoning into the right assistant slots before calling the provider again. DeepSeek and Kimi use `reasoning_content`; MiniMax requests are sent with `reasoning_split: true` and use `reasoning_details`. If a follow-up arrives while the previous turn is still finishing, the proxy briefly retries cache reads before treating the reasoning as missing.
 
 > MiniMax can embed thinking as `<think>` tags in `content` by default. The proxy forces split reasoning so thinking is returned as `reasoning_details`, hidden from Cursor, cached, and injected on the next turn. Images in MiniMax chat messages are converted to text descriptions just like DeepSeek.
 
