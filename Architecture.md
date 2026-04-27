@@ -75,6 +75,7 @@ flowchart TB
 ## Additional Notes
 
 - Supports both streaming (`text/event-stream`) and non-streaming responses.
+- `GET /v1/models` is served locally from `CURSORPROXY_MODELS` for client model discovery.
 - Caches `reasoning_content` even when the stream ends without an explicit `[DONE]` frame.
 - **Vision descriptions are cached by image hash** in KV (24h TTL) — pasting the same screenshot twice only calls the vision API once.
 - Built on the [Vercel Edge Runtime](https://vercel.com/docs/functions/edge-functions) — no cold-start penalty (Vercel deployment).

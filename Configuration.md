@@ -5,6 +5,7 @@
 | Variable | Required | Default | Description |
 |---|---|---|---|
 | `CURSORPROXY_API_KEY` | **Recommended** (required for production) | — | Secret the client sends as `Authorization: Bearer …` or `x-api-key`. If unset, the proxy does **not** authenticate clients (local dev only). |
+| `CURSORPROXY_MODELS` | No | — | Comma- or newline-separated model IDs returned by `GET /v1/models` for client discovery. Duplicates are removed. |
 | `DEEPSEEK_API_KEY` | Yes, when routing to DeepSeek | — | Upstream DeepSeek API key (server-side only) |
 | `KIMI_API_KEY` | Yes, when routing to Kimi | — | Upstream Kimi API key |
 | `MINIMAX_API_KEY` | Yes, when routing to MiniMax | — | Upstream MiniMax API key |
@@ -46,7 +47,15 @@ openssl rand -base64 32 | tr -d '\n'
 
 ## Routing
 
-For the unified base URL `https://<host>/v1`, the upstream provider is chosen from the JSON `model` field (`deepseek…`, `kimi…`, `minimax…` / `MiniMax…`, case-insensitive for the prefix). Requests without a model (for example `GET /v1/models`) default to **DeepSeek** unless you append `?provider=kimi` or `?provider=minimax`.
+For the unified base URL `https://<host>/v1`, the upstream provider is chosen from the JSON `model` field (`deepseek…`, `kimi…`, `minimax…` / `MiniMax…`, case-insensitive for the prefix). Requests without a model default to **DeepSeek** unless you append `?provider=kimi` or `?provider=minimax`.
+
+`GET /v1/models` is handled locally by the proxy and returns an OpenAI-compatible model list from `CURSORPROXY_MODELS`. If `CURSORPROXY_MODELS` is unset or empty, the endpoint returns an empty list. The endpoint follows the same `CURSORPROXY_API_KEY` authentication as chat requests.
+
+Example:
+
+```bash
+CURSORPROXY_MODELS=deepseek-v4-pro,kimi-k2.6,MiniMax-M2.7
+```
 
 ## Configure Cursor (or any OpenAI-compatible client)
 
