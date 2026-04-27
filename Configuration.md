@@ -21,6 +21,11 @@
 | `VISION_API_KEY` | Only if `VISION_API_PROVIDER=openai` | — | OpenAI API key for vision (not needed for MiniMax VL-01) |
 | `DEBUG` | No | `false` | Set to `"true"` to enable verbose logs |
 | `PORT` | No | `3000` | HTTP port (Docker only) |
+| `KV_TTL_SECONDS` | No | `7200` | Default TTL (seconds) for cached reasoning + vision results |
+| `KV_RETRY_DELAYS_MS` | No | `40,120,240,400` | Comma-separated retry waits (ms) when fetching cached reasoning on the next turn. Total = sum. Tune up if your KV has cold-start latency |
+| `UPSTREAM_CONNECT_TIMEOUT_MS` | No | `15000` | Connect-phase fetch timeout (ms) for upstream providers. Cleared once headers arrive — does **not** abort streaming bodies. Set to `0` to disable. Applies on both Vercel and Docker |
+| `STREAM_TIMEOUT_SECONDS` | No | `280` (Vercel) / `0` (Docker) | Wall-clock cap on a streaming response. `0` disables |
+| `SHUTDOWN_GRACE_MS` | No | `25000` | Docker only. After `SIGTERM`/`SIGINT`, drain in-flight requests up to this many ms before forcing exit |
 
 > [!IMPORTANT]
 > `VISION_API_KEY` is **only required when using OpenAI Vision**. If you use the default `minimax_vl` provider, the proxy automatically reuses your `MINIMAX_API_KEY` — no extra key needed.
