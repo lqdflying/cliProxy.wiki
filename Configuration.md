@@ -1,0 +1,78 @@
+# Configuration
+
+## Environment Variables
+
+| Variable | Required | Default | Description |
+|---|---|---|---|
+| `CURSORPROXY_API_KEY` | **Recommended** (required for production) | — | Secret the client sends as `Authorization: Bearer …` or `x-api-key`. If unset, the proxy does **not** authenticate clients (local dev only). |
+| `DEEPSEEK_API_KEY` | Yes, when routing to DeepSeek | — | Upstream DeepSeek API key (server-side only) |
+| `KIMI_API_KEY` | Yes, when routing to Kimi | — | Upstream Kimi API key |
+| `MINIMAX_API_KEY` | Yes, when routing to MiniMax | — | Upstream MiniMax API key |
+| `REDIS_URL` | Docker: recommended | — | Local Redis URL e.g. `redis://redis:6379` — takes priority over Upstash |
+| `KV_URL` | Vercel: **Yes** | — | Upstash Redis REST URL |
+| `KV_TOKEN` | Vercel: **Yes** | — | Upstash Redis read-write token |
+| `UPSTREAM_DEEPSEEK` | No | `https://api.deepseek.com` | Override DeepSeek upstream base URL |
+| `UPSTREAM_KIMI` | No | `https://api.moonshot.ai` | Override Kimi upstream base URL |
+| `UPSTREAM_MINIMAX` | No | `https://api.minimax.io` | Override MiniMax upstream base URL |
+| `VISION_API_PROVIDER` | No | `minimax_vl` | Vision backend: `minimax_vl` (default, uses `MINIMAX_API_KEY`) or `openai` (requires `VISION_API_KEY`) |
+| `VISION_API_URL` | No | `https://api.minimax.io/v1/coding_plan/vlm` | Override vision API endpoint |
+| `VISION_MODEL` | No | `MiniMax-VL-01` | Vision model name (MiniMax VL-01 or `gpt-4o-mini` for OpenAI) |
+| `VISION_API_KEY` | Only if `VISION_API_PROVIDER=openai` | — | OpenAI API key for vision (not needed for MiniMax VL-01) |
+| `DEBUG` | No | `false` | Set to `"true"` to enable verbose logs |
+| `PORT` | No | `3000` | HTTP port (Docker only) |
+
+> [!IMPORTANT]
+> `VISION_API_KEY` is **only required when using OpenAI Vision**. If you use the default `minimax_vl` provider, the proxy automatically reuses your `MINIMAX_API_KEY` — no extra key needed.
+
+> **Note:** If neither `REDIS_URL` nor `KV_URL`+`KV_TOKEN` are set, the proxy still works but `reasoning_content` caching is disabled (multi-turn reasoning will fail on DeepSeek/Kimi).
+
+---
+
+## Generating `CURSORPROXY_API_KEY`
+
+Use any long random string (treat it like a password). On Linux or macOS with OpenSSL:
+
+```bash
+openssl rand -hex 32
+```
+
+Copy the output into your deployment env and into Cursor (no spaces or newlines). Alternative:
+
+```bash
+openssl rand -base64 32 | tr -d '\n'
+```
+
+---
+
+## Routing
+
+For the unified base URL `https://<host>/v1`, the upstream provider is chosen from the JSON `model` field (`deepseek…`, `kimi…`, `minimax…` / `MiniMax…`, case-insensitive for the prefix). Requests without a model (for example `GET /v1/models`) default to **DeepSeek** unless you append `?provider=kimi` or `?provider=minimax`.
+
+## Configure Cursor (or any OpenAI-compatible client)
+
+Use **one** OpenAI-compatible base URL. Cursor sends **`CURSORPROXY_API_KEY`** (never the upstream provider keys). The proxy picks the upstream from the **model** name and adds the correct provider `Authorization` header server-side.
+
+| Mode | Base URL | How provider is chosen |
+|---|---|---|
+| **Unified (recommended)** | `https://<your-host>/v1` | From `model`: `deepseek*`, `kimi*`, `minimax*` / `MiniMax*` |
+| **Legacy path override** | `https://<your-host>/deepseek/v1`, `/kimi/v1`, `/minimax/v1` | Upstream provider is fixed by the path segment only. **Authentication is unchanged:** if `CURSORPROXY_API_KEY` is set, Cursor must still send it on every request (legacy URLs do **not** skip the proxy key). |
+
+When `CURSORPROXY_API_KEY` is unset (local dev only), no client secret is required for any path, unified or legacy.
+
+### Example models (unified URL)
+
+| Provider | Example `model` values |
+|---|---|
+| DeepSeek | **`deepseek-v4-pro`**, **`deepseek-v4-flash`** ([official V4 IDs](https://api-docs.deepseek.com/news/news260424)) |
+| Kimi | `kimi-k2.6`, `kimi-k2-thinking` |
+| MiniMax | `MiniMax-M2.7`, `MiniMax-M2.5` |
+
+In Cursor → **Settings → Models → Add Custom Model**:
+
+| Field | Value |
+|---|---|
+| Base URL | `https://<your-host>/v1` |
+| API Key | Your **`CURSORPROXY_API_KEY`** value |
+| Model | e.g. **`deepseek-v4-pro`** or `kimi-k2.6` |
+
+**Auth:** Send the proxy secret as `Authorization: Bearer <CURSORPROXY_API_KEY>` (Cursor's default) or as the `x-api-key` header.

@@ -1,1 +1,80 @@
-Welcome to the cursorProxy wiki!
+# cursorProxy — Multi-Provider Reasoning & Vision Proxy
+
+A lightweight Vercel Edge Function that proxies requests to **DeepSeek**, **Kimi**, and **MiniMax** APIs.
+
+**Reasoning bridge:** For DeepSeek and Kimi, it **caches `reasoning_content` by conversation position and injects it back into subsequent requests**, enabling seamless multi-turn reasoning in clients like Cursor that don't handle the field natively.
+
+**Vision bridge:** When you paste screenshots into Cursor chat, DeepSeek and MiniMax chat APIs reject inline images. The proxy **automatically converts images to text descriptions** via a vision API (MiniMax VL-01 by default) and injects the descriptions into the message before forwarding. No more "this model does not support vision" errors.
+
+**Upgrade note:** The default entry is now **`/v1`** with **model-based upstream routing** and **server-side provider keys**. Cursor should use **`CURSORPROXY_API_KEY`** as the API key field; legacy path prefixes (`/deepseek/v1`, etc.) remain supported.
+
+---
+
+## Why
+
+DeepSeek's and Kimi's reasoning models return a `reasoning_content` field alongside `content` in each response. On the next turn, the API **requires** you to pass that `reasoning_content` back inside the assistant message. If you don't, you get a 400 error:
+
+```
+{"error": {"message": "The reasoning_content in the thinking mode must be passed back to the API."}}
+```
+
+Clients like Cursor strip or ignore `reasoning_content`, so they never send it back. This proxy:
+
+1. **Injects** cached `reasoning_content` into assistant messages before forwarding to the provider
+2. **Strips** `reasoning_content` from responses before returning them to Cursor
+3. **Caches** the `reasoning_content` keyed by conversation position (SHA256 of all messages *before* the assistant reply)
+
+MiniMax models embed thinking as `<think>…</think>` tags inside `content` — Cursor passes this through naturally, so no injection is needed; the proxy is a clean pass-through for MiniMax reasoning.
+
+## Vision Bridge
+
+DeepSeek and MiniMax **chat completion APIs do not accept inline images**. When you paste a screenshot in Cursor, it is sent as a base64 `image_url` in the message content — these models cannot process it.
+
+The proxy solves this by:
+
+1. **Detecting** `image_url` content blocks in incoming messages
+2. **Calling** a vision API to describe each image (MiniMax VL-01 by default)
+3. **Replacing** the `image_url` with a text description before forwarding to the text model
+
+**Example:**
+
+```
+Before (what the text model received):
+  [text: "What does this show?"]
+  [image_url: data:image/png;base64,...]
+
+After (what it receives now):
+  [text: "What does this show?"]
+  [text: "[Image content: A solid yellow square with no patterns...]"]
+```
+
+> [!IMPORTANT]
+> You **must** configure a vision API backend to use screenshots/images in Cursor chat. If no vision backend is configured and you paste an image, the proxy will still run but image descriptions will fail and be replaced with an error placeholder.
+
+Choose one:
+
+**Option A — MiniMax VL-01 (default, recommended):**
+- Uses your existing **`MINIMAX_API_KEY`** — no extra account needed
+- Set `VISION_API_PROVIDER=minimax_vl` (or leave it unset; this is the default)
+- MiniMax Coding Plan key (`sk-cp-*`) works with this endpoint
+
+**Option B — OpenAI Vision:**
+- Requires a separate **`OPENAI_API_KEY`**
+- Set `VISION_API_PROVIDER=openai` and `VISION_API_KEY=sk-...`
+- Supports any OpenAI-compatible vision endpoint via `VISION_API_URL`
+
+> [!NOTE]
+> **Kimi is left untouched** — it supports vision natively, so images pass through directly without conversion.
+
+## Why conversation-position hashing?
+
+Cursor may send assistant message `content` as a structured array `[{"type":"text","text":"..."}]` instead of a plain string. A content-hash cache would never match. The conversation prefix (all messages before the assistant reply) is identical on both sides regardless of content format, so position-based hashing is robust.
+
+---
+
+## Wiki Pages
+
+- [[Deployment]] — Deploy to Vercel, Docker, or self-hosted with Nginx
+- [[Configuration]] — Environment variables, API keys, and Cursor setup
+- [[Architecture]] — How the proxy works, request flow, and TLS
+- [[Development]] — Contributing, adding providers, and code style

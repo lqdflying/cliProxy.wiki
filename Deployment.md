@@ -1,0 +1,190 @@
+# Deployment
+
+## Prerequisites
+
+Before deploying, make sure you have:
+
+- A **[Vercel](https://vercel.com)** account (free tier is fine) — for Option A
+- An **[Upstash](https://upstash.com)** account for Redis KV storage (free tier is fine) — required for Vercel, optional for Docker (local Redis is faster)
+- A **proxy API key** you generate yourself (`CURSORPROXY_API_KEY`) — Cursor sends this on every request; it is not an upstream provider key. Generate a random secret (see below) and set the same value in Vercel / `.env` and in Cursor's API key field.
+- **Upstream API keys** stored only on the server (`DEEPSEEK_API_KEY`, `KIMI_API_KEY`, `MINIMAX_API_KEY`):
+  - **DeepSeek**: [platform.deepseek.com](https://platform.deepseek.com) → API Keys
+  - **Kimi**: [platform.moonshot.ai](https://platform.moonshot.ai) → [API Keys](https://platform.moonshot.ai/console/api-keys) (set `UPSTREAM_KIMI=https://api.moonshot.cn` if your account uses the China API endpoint)
+  - **MiniMax**: [platform.minimax.io](https://platform.minimax.io) → API Keys
+- **Vision API** (required if you want to paste screenshots/images in Cursor chat):
+  - **MiniMax VL-01** (default): reuses `MINIMAX_API_KEY` — no extra key needed
+  - **OpenAI Vision**: requires a separate `OPENAI_API_KEY` (set `VISION_API_PROVIDER=openai`)
+
+> [!TIP]
+> The fastest way to get image support is to use **MiniMax VL-01** — it uses the same `MINIMAX_API_KEY` you already have. No extra signup or billing setup required.
+
+---
+
+## Step 1: Set Up Redis
+
+The proxy uses Redis to cache `reasoning_content` between conversation turns.
+
+### Option A (Vercel) — Upstash (required)
+
+1. Go to **[upstash.com](https://upstash.com)** and sign up for a free account.
+2. In the Upstash Console, click **Create Database**.
+3. Choose a name (e.g. `cursor-proxy`), select a region close to your Vercel deployment, and click **Create**.
+4. On the database detail page, scroll to **REST API** and copy:
+   - **REST URL** → this is your `KV_URL`
+   - **Token** (the read-write token) → this is your `KV_TOKEN`
+
+### Option B (Docker) — Local Redis (recommended)
+
+No external account needed. Add a Redis container to your compose stack and set `REDIS_URL=redis://redis:6379`. See the compose examples below. Upstash still works for Docker if you prefer a managed service.
+
+---
+
+## Step 2: Deploy
+
+### Option A — Vercel (Edge, recommended)
+
+The proxy runs as a **Vercel Edge Function** — zero cold starts, global distribution.
+
+#### One-click deploy
+
+[![Deploy with Vercel](https://vercel.com/button)](https://vercel.com/new/clone?repository-url=https://github.com/lqdflying/cursorProxy)
+
+#### Manual deploy
+
+1. Fork or clone this repo.
+2. Go to **[vercel.com/new](https://vercel.com/new)** and import the repository.
+3. In the **Environment Variables** section, add the variables from the [[Configuration]] page.
+4. Click **Deploy**.
+
+### Option B — Docker (self-hosted)
+
+A Node.js HTTP server wraps the same proxy logic for self-hosted deployments. The same `api/proxy.js` is used — only the runtime adapter differs.
+
+Since only the `latest` tag is published, always force-pull to get the newest image.
+
+Copy `.env.example` to **`.env`**, fill in secrets and Redis/KV settings, then:
+
+```bash
+docker run -d --pull always -p 127.0.0.1:3000:3000 --env-file .env lqdflying/cursorproxy:latest
+```
+
+Do **not** commit `.env`; keep keys only on the server or in your secrets manager.
+
+#### Standard Docker Compose (with local Redis)
+
+Put all secrets and `REDIS_URL` in a **`.env`** file next to the compose file (see `.env.example`). For Redis in Compose, use `REDIS_URL=redis://redis:6379` in `.env`.
+
+```yaml
+services:
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+
+  proxy:
+    image: lqdflying/cursorproxy:latest
+    pull_policy: always
+    ports:
+      - "127.0.0.1:3000:3000"
+    env_file:
+      - .env
+    depends_on:
+      - redis
+    restart: unless-stopped
+```
+
+> To use Upstash instead of local Redis, set `KV_URL` and `KV_TOKEN` in `.env` and remove `REDIS_URL` (or leave Redis out of the stack).
+
+#### 1Panel server
+
+1Panel creates a shared Docker network called `1panel-network`. Add your container to it so 1Panel's built-in OpenResty/Nginx can reach the proxy by container name without exposing the port publicly.
+
+```yaml
+services:
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    networks:
+      - 1panel-network
+
+  proxy:
+    image: lqdflying/cursorproxy:latest
+    pull_policy: always
+    ports:
+      - "127.0.0.1:3000:3000"
+    env_file:
+      - .env
+    depends_on:
+      - redis
+    restart: unless-stopped
+    networks:
+      - 1panel-network
+
+networks:
+  1panel-network:
+    external: true
+```
+
+Then in **1Panel → Website → Reverse Proxy**, set the upstream to `http://proxy:3000` (container name) or `http://127.0.0.1:3000`. Enable **streaming** / disable buffering in the proxy settings so SSE responses are not buffered.
+
+The Docker image is automatically built and pushed to [hub.docker.com/r/lqdflying/cursorproxy](https://hub.docker.com/r/lqdflying/cursorproxy) on every commit via GitHub Actions (`linux/amd64` + `linux/arm64`).
+
+#### With Nginx reverse proxy
+
+```nginx
+server {
+    listen 443 ssl;
+    server_name proxy.example.com;
+
+    ssl_certificate     /etc/ssl/certs/proxy.example.com.crt;
+    ssl_certificate_key /etc/ssl/private/proxy.example.com.key;
+
+    location / {
+        proxy_pass         http://127.0.0.1:3000;
+        proxy_http_version 1.1;
+        proxy_set_header   Host              $host;
+        proxy_set_header   X-Real-IP         $remote_addr;
+        proxy_set_header   X-Forwarded-For   $proxy_add_x_forwarded_for;
+        proxy_set_header   X-Forwarded-Proto $scheme;
+        proxy_set_header   X-Forwarded-Host  $host;
+
+        # Required for streaming (SSE)
+        proxy_buffering    off;
+        proxy_cache        off;
+        chunked_transfer_encoding on;
+
+        proxy_read_timeout 60s;
+        proxy_send_timeout 60s;
+    }
+}
+
+# Redirect HTTP to HTTPS
+server {
+    listen 80;
+    server_name proxy.example.com;
+    return 301 https://$host$request_uri;
+}
+```
+
+Or with Docker Compose including Nginx:
+
+```yaml
+services:
+  proxy:
+    image: lqdflying/cursorproxy:latest
+    pull_policy: always
+    env_file:
+      - .env
+    restart: unless-stopped
+
+  nginx:
+    image: nginx:alpine
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./nginx.conf:/etc/nginx/conf.d/default.conf:ro
+      - ./certs:/etc/ssl:ro
+    depends_on:
+      - proxy
+    restart: unless-stopped
+```
