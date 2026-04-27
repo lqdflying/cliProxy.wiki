@@ -22,7 +22,7 @@ Before deploying, make sure you have:
 
 ## Step 1: Set Up Redis
 
-The proxy uses Redis to cache `reasoning_content` between conversation turns.
+The proxy uses Redis to cache provider-specific reasoning between conversation turns.
 
 ### Option A (Vercel) — Upstash (required)
 

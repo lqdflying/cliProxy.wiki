@@ -2,7 +2,7 @@
 
 A lightweight Vercel Edge Function that proxies requests to **DeepSeek**, **Kimi**, and **MiniMax** APIs.
 
-**Reasoning bridge:** For DeepSeek and Kimi, it **caches `reasoning_content` by conversation position and injects it back into subsequent requests**, enabling seamless multi-turn reasoning in clients like Cursor that don't handle the field natively.
+**Reasoning bridge:** For DeepSeek and Kimi, it **caches `reasoning_content` by conversation position and injects it back into subsequent requests**. For MiniMax, it enables `reasoning_split` and bridges `reasoning_details` the same way.
 
 **Vision bridge:** When you paste screenshots into Cursor chat, DeepSeek and MiniMax chat APIs reject inline images. The proxy **automatically converts images to text descriptions** via a vision API (MiniMax VL-01 by default) and injects the descriptions into the message before forwarding. No more "this model does not support vision" errors.
 
@@ -12,19 +12,17 @@ A lightweight Vercel Edge Function that proxies requests to **DeepSeek**, **Kimi
 
 ## Why
 
-DeepSeek's and Kimi's reasoning models return a `reasoning_content` field alongside `content` in each response. On the next turn, the API **requires** you to pass that `reasoning_content` back inside the assistant message. If you don't, you get a 400 error:
+DeepSeek's and Kimi's reasoning models return a `reasoning_content` field alongside `content` in each response. MiniMax can embed thinking in `<think>` tags, but the proxy forces `reasoning_split: true` so MiniMax returns separate `reasoning_details` instead. On the next turn, the provider needs that reasoning passed back inside the assistant message. If you don't, DeepSeek/Kimi can return a 400 error:
 
 ```
 {"error": {"message": "The reasoning_content in the thinking mode must be passed back to the API."}}
 ```
 
-Clients like Cursor strip or ignore `reasoning_content`, so they never send it back. This proxy:
+Clients like Cursor strip or ignore provider-specific reasoning fields, so they never send them back. This proxy:
 
-1. **Injects** cached `reasoning_content` into assistant messages before forwarding to the provider
-2. **Strips** `reasoning_content` from responses before returning them to Cursor
-3. **Caches** the `reasoning_content` keyed by conversation position (SHA256 of all messages *before* the assistant reply)
-
-MiniMax models embed thinking as `<think>…</think>` tags inside `content` — Cursor passes this through naturally, so no injection is needed; the proxy is a clean pass-through for MiniMax reasoning.
+1. **Injects** cached reasoning into assistant messages before forwarding to the provider
+2. **Strips** reasoning fields from responses before returning them to Cursor
+3. **Caches** provider-specific reasoning keyed by conversation position (SHA256 of all messages *before* the assistant reply)
 
 ## Vision Bridge
 

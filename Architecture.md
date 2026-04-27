@@ -4,7 +4,7 @@
 
 ### Request / response flow
 
-Single base URL **`/v1`**: each chat request carries a **`model`** (for example `deepseek-v4-pro`). The proxy validates **`CURSORPROXY_API_KEY`**, maps the model prefix to DeepSeek / Kimi / MiniMax, merges any cached `reasoning_content` into assistant messages, **converts images to text descriptions** (for DeepSeek and MiniMax), and calls the upstream with **`DEEPSEEK_API_KEY` / `KIMI_API_KEY` / `MINIMAX_API_KEY`** from the environment (never from Cursor).
+Single base URL **`/v1`**: each chat request carries a **`model`** (for example `deepseek-v4-pro`). The proxy validates **`CURSORPROXY_API_KEY`**, maps the model prefix to DeepSeek / Kimi / MiniMax, merges cached provider-specific reasoning into assistant messages, **converts images to text descriptions** (for DeepSeek and MiniMax), and calls the upstream with **`DEEPSEEK_API_KEY` / `KIMI_API_KEY` / `MINIMAX_API_KEY`** from the environment (never from Cursor).
 
 ```mermaid
 flowchart TB
@@ -23,7 +23,7 @@ flowchart TB
     Prep -->|"images? → describe"| Vis
     Vis -->|"text descriptions"| Prep
     Prep -->|"HTTPS env upstream Bearer"| Up
-    Up -->|"JSON or SSE with reasoning_content"| Px
+    Up -->|"JSON or SSE with reasoning fields"| Px
     Px -->|"strip and cache by conversation hash"| KV
     Px -->|"content without reasoning"| C2
 
@@ -38,11 +38,11 @@ flowchart TB
     Py -->|"HTTPS env upstream Bearer"| Up2
 ```
 
-**Turn N:** Cursor sends the proxy secret and model. The proxy checks the client, resolves the host from the model string, injects prior-turn reasoning from KV when present, forwards with the server-side provider key, then strips `reasoning_content` from the response and writes it to KV.
+**Turn N:** Cursor sends the proxy secret and model. The proxy checks the client, resolves the host from the model string, injects prior-turn reasoning from KV when present, forwards with the server-side provider key, then strips the provider's reasoning field from the response and writes it to KV.
 
-**Turn N+1:** The proxy reads KV and injects stored `reasoning_content` into the right assistant slots before calling the provider again so DeepSeek / Kimi receive the full chain they expect. MiniMax thinking stays in `content` as tags, so KV injection is not used for that path.
+**Turn N+1:** The proxy reads KV and injects stored reasoning into the right assistant slots before calling the provider again. DeepSeek and Kimi use `reasoning_content`; MiniMax requests are sent with `reasoning_split: true` and use `reasoning_details`.
 
-> MiniMax models embed thinking as `<think>` tags in `content` — Cursor preserves this naturally, so the proxy passes MiniMax responses straight through without KV injection for those models. Images in MiniMax chat messages are converted to text descriptions just like DeepSeek.
+> MiniMax can embed thinking as `<think>` tags in `content` by default. The proxy forces split reasoning so thinking is returned as `reasoning_details`, hidden from Cursor, cached, and injected on the next turn. Images in MiniMax chat messages are converted to text descriptions just like DeepSeek.
 
 ### TLS / encryption flow
 
@@ -76,7 +76,7 @@ flowchart TB
 
 - Supports both streaming (`text/event-stream`) and non-streaming responses.
 - `GET /v1/models` is served locally from `CURSORPROXY_MODELS` for client model discovery.
-- Caches `reasoning_content` even when the stream ends without an explicit `[DONE]` frame.
+- Caches provider-specific reasoning even when the stream ends without an explicit `[DONE]` frame.
 - **Vision descriptions are cached by image hash** in KV (24h TTL) — pasting the same screenshot twice only calls the vision API once.
 - Built on the [Vercel Edge Runtime](https://vercel.com/docs/functions/edge-functions) — no cold-start penalty (Vercel deployment).
 - **Legacy URL prefixes** (`/deepseek/v1`, `/kimi/v1`, `/minimax/v1`) still work if you prefer a fixed provider per base URL; they do **not** bypass `CURSORPROXY_API_KEY` when it is configured.

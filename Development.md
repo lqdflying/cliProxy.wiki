@@ -35,7 +35,7 @@ Follow this checklist exactly — all four locations must be updated together:
 
 4. **`README.md` / env table** — document `UPSTREAM_NEWPROVIDER` and the base URL override.
 
-If the new provider embeds reasoning inside `<think>…</think>` tags in `content` (like MiniMax), no `reasoning_content` injection is needed — it is a clean pass-through.
+If a provider exposes reasoning outside `content`, add provider-aware cache, strip, and inject handling for that field. MiniMax uses `reasoning_split: true` with `reasoning_details`; DeepSeek and Kimi use `reasoning_content`.
 
 ---
 
