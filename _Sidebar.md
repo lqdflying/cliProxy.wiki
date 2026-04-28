@@ -2,4 +2,5 @@
 - [Deployment](Deployment)
 - [Configuration](Configuration)
 - [Architecture](Architecture)
+- [Advanced Usage](Advanced-Usage-for-CursorProxy)
 - [Development](Development)
