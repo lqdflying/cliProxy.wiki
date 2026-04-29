@@ -79,19 +79,26 @@ flowchart TB
 - Caches provider-specific reasoning even when the stream ends without an explicit `[DONE]` frame.
 - **Vision descriptions are cached by image hash** in KV (24h TTL) — pasting the same screenshot twice only calls the vision API once.
 - Built on the [Vercel Edge Runtime](https://vercel.com/docs/functions/edge-functions) — no cold-start penalty (Vercel deployment).
+- On **EdgeOne Pages**, edge functions run on 3200+ global edge nodes via EdgeOne's distributed infrastructure, with built-in KV storage at the edge.
 - **Legacy URL prefixes** (`/deepseek/v1`, `/kimi/v1`, `/minimax/v1`) still work if you prefer a fixed provider per base URL; they do **not** bypass `CURSORPROXY_API_KEY` when it is configured.
 - **Reasoning cache scope** is per `CURSORPROXY_API_KEY` client secret when that env var is set; otherwise all clients share the `anon` cache bucket (fine for solo local dev only).
 
 ## Files
 
 ```
-api/proxy.js                    Core proxy logic (shared by both deployments)
+api/proxy.js                    Core proxy logic (shared by all deployments)
 api/vision.js                   Image-to-text bridge (MiniMax VL-01 / OpenAI)
-api/kv.js                       KV abstraction (Redis / Upstash)
+api/kv.js                       KV abstraction (Redis / Upstash / EdgeOne Pages KV)
 server.js                       Node.js HTTP adapter (Docker / self-hosted)
 Dockerfile                      Docker image definition
 .github/workflows/docker.yml    CI — build & push to DockerHub on every commit
 vercel.json                     Vercel path rewrites
+edge-functions/                 EdgeOne Pages edge functions (file-based routing)
+  _shared/proxy.js              Shared setup utility (process.env shim, URL rewriting)
+  v1/[[default]].js             Unified /v1/* handler (model-based routing)
+  deepseek/v1/[[default]].js    Legacy /deepseek/v1/* handler
+  kimi/v1/[[default]].js        Legacy /kimi/v1/* handler
+  minimax/v1/[[default]].js     Legacy /minimax/v1/* handler
 package.json                    Package descriptor
 ```
 

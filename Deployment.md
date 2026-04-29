@@ -6,6 +6,7 @@ Before deploying, make sure you have:
 
 - A **[Vercel](https://vercel.com)** account (free tier is fine) — for Option A
 - An **[Upstash](https://upstash.com)** account for Redis KV storage (free tier is fine) — required for Vercel, optional for Docker (local Redis is faster)
+- A **[Tencent Cloud EdgeOne](https://edgeone.ai)** account — for Option C (EdgeOne Pages + built-in KV)
 - A **proxy API key** you generate yourself (`CURSORPROXY_API_KEY`) — Cursor sends this on every request; it is not an upstream provider key. Generate a random secret (see below) and set the same value in Vercel / `.env` and in Cursor's API key field.
 - **Upstream API keys** stored only on the server (`DEEPSEEK_API_KEY`, `KIMI_API_KEY`, `MINIMAX_API_KEY`):
   - **DeepSeek**: [platform.deepseek.com](https://platform.deepseek.com) → API Keys
@@ -36,6 +37,14 @@ The proxy uses Redis to cache provider-specific reasoning between conversation t
 ### Option B (Docker) — Local Redis (recommended)
 
 No external account needed. Add a Redis container to your compose stack and set `REDIS_URL=redis://redis:6379`. See the compose examples below. Upstash still works for Docker if you prefer a managed service.
+
+### Option C (EdgeOne Pages) — Built-in KV (no external account needed)
+
+EdgeOne Pages KV provides managed key-value storage at the edge with no external accounts required.
+
+1. In the [EdgeOne console](https://console.cloud.tencent.com/edgeone/kv), enable KV storage (may require allowlist request).
+2. Create a namespace (e.g. `cursor-proxy`).
+3. Data is persisted at edge nodes globally with eventual consistency (60s sync). 1 GB free per account.
 
 ---
 
@@ -128,7 +137,33 @@ Then in **1Panel → Website → Reverse Proxy**, set the upstream to `http://pr
 
 The Docker image is automatically built and pushed to [hub.docker.com/r/lqdflying/cursorproxy](https://hub.docker.com/r/lqdflying/cursorproxy) on every commit via GitHub Actions (`linux/amd64` + `linux/arm64`).
 
-#### With Nginx reverse proxy
+### Option C — EdgeOne Pages
+
+EdgeOne Pages runs edge functions on 3200+ global nodes with built-in KV storage — no Dockerfile, server.js, or external Redis needed. The `edge-functions/` directory is auto-detected.
+
+**Prerequisites:** A Tencent Cloud EdgeOne account at [edgeone.ai](https://edgeone.ai).
+
+#### Git-based deploy (recommended)
+
+1. In the [EdgeOne Pages console](https://console.cloud.tencent.com/edgeone/pages) → Create Project → Import Git Repository.
+2. Connect your GitHub/Gitee account, select the cursorProxy repository.
+3. In **Environment Variables**, add the same variables as Vercel (`CURSORPROXY_API_KEY`, `DEEPSEEK_API_KEY`, etc.). Do NOT set `REDIS_URL`, `KV_URL`, or `KV_TOKEN`.
+4. Every push to your branch triggers an automatic deploy.
+
+#### CLI deploy
+
+Install the [EdgeOne CLI](https://www.npmjs.com/package/edgeone) and deploy from your local repo:
+
+```bash
+npm install -g edgeone
+edgeone pages deploy .
+```
+
+#### Bind KV namespace
+
+After deploying, go to your project → KV Storage → Bind Namespace. Select the namespace you created in Step 1 and set the **Variable Name** to `cursorproxy_kv` (default). If you use a different name, set `EDGEONE_KV_BINDING` in environment variables.
+
+---
 
 ```nginx
 server {

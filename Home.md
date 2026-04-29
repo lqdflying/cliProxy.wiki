@@ -1,6 +1,6 @@
 # cursorProxy — Multi-Provider Reasoning & Vision Proxy
 
-A lightweight Vercel Edge Function that proxies requests to **DeepSeek**, **Kimi**, and **MiniMax** APIs.
+A lightweight proxy for **DeepSeek**, **Kimi**, and **MiniMax** APIs, deployable on Vercel, Docker, and EdgeOne Pages.
 
 **Reasoning bridge:** For DeepSeek and Kimi, it **caches `reasoning_content` by conversation position and injects it back into subsequent requests**. For MiniMax, it enables `reasoning_split` and bridges `reasoning_details` the same way.
 
@@ -72,7 +72,7 @@ Cursor may send assistant message `content` as a structured array `[{"type":"tex
 
 ## Wiki Pages
 
-- [[Deployment]] — Deploy to Vercel, Docker, or self-hosted with Nginx
+- [[Deployment]] — Deploy to Vercel, Docker, EdgeOne Pages, or self-hosted with Nginx
 - [[Configuration]] — Environment variables, API keys, and Cursor setup
 - [[Architecture]] — How the proxy works, request flow, and TLS
 - [[Advanced-Usage-for-CursorProxy|Advanced Usage]] — OAI VSCode Plugin and other OpenAI-compatible clients

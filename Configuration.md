@@ -12,6 +12,7 @@
 | `REDIS_URL` | Docker: recommended | — | Local Redis URL e.g. `redis://redis:6379` — takes priority over Upstash |
 | `KV_URL` | Vercel: **Yes** | — | Upstash Redis REST URL |
 | `KV_TOKEN` | Vercel: **Yes** | — | Upstash Redis read-write token |
+| `EDGEONE_KV_BINDING` | EdgeOne: no | `cursorproxy_kv` | KV namespace binding variable name in EdgeOne Pages edge functions |
 | `UPSTREAM_DEEPSEEK` | No | `https://api.deepseek.com` | Override DeepSeek upstream base URL |
 | `UPSTREAM_KIMI` | No | `https://api.moonshot.ai` | Override Kimi upstream base URL |
 | `UPSTREAM_MINIMAX` | No | `https://api.minimax.io` | Override MiniMax upstream base URL |
@@ -30,7 +31,7 @@
 > [!IMPORTANT]
 > `VISION_API_KEY` is **only required when using OpenAI Vision**. If you use the default `minimax_vl` provider, the proxy automatically reuses your `MINIMAX_API_KEY` — no extra key needed.
 
-> **Note:** If neither `REDIS_URL` nor `KV_URL`+`KV_TOKEN` are set, the proxy still works but reasoning caching is disabled (multi-turn reasoning will fail on DeepSeek/Kimi and split-reasoning MiniMax).
+> **Note:** If neither `REDIS_URL`, `KV_URL`+`KV_TOKEN`, nor an EdgeOne Pages KV binding are set, the proxy still works but reasoning caching is disabled (multi-turn reasoning will fail on DeepSeek/Kimi and split-reasoning MiniMax).
 
 ---
 

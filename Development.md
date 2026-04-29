@@ -3,9 +3,11 @@
 ## Architecture Overview
 
 - `api/proxy.js` — Vercel Edge Function (and shared logic for Docker). Must stay safe for the Edge Runtime: no Node.js built-ins, no `ioredis` imports.
-- `api/kv.js` — KV abstraction supporting two backends. **Never import `ioredis` here.**
+- `api/kv.js` — KV abstraction supporting three backends. **Never import `ioredis` here.**
 - `server.js` — Node.js HTTP adapter for Docker. Imports `ioredis` here only, then injects it via `setKvDriver()`.
 - `vercel.json` — URL rewrites; every new provider route must have a matching entry here.
+- `edge-functions/*/v1/[[default]].js` — EdgeOne Pages edge function route handlers. One file per provider path + unified `/v1` handler.
+- `edge-functions/_shared/proxy.js` — Shared EdgeOne setup utility: `process.env` shim, KV binding registration, URL rewriting.
 
 The codebase uses **ES modules** (`"type": "module"` in package.json). Always use `import`/`export`, never `require()`.
 
@@ -34,6 +36,17 @@ Follow this checklist exactly — all four locations must be updated together:
    ```
 
 4. **`README.md` / env table** — document `UPSTREAM_NEWPROVIDER` and the base URL override.
+
+5. **`edge-functions/<provider>/v1/[[default]].js`** — create the EdgeOne Pages route handler for the new provider:
+   ```js
+   import { setupCompatibility, rewriteUrl } from "../../_shared/proxy.js";
+   export async function onRequest(context) {
+     setupCompatibility(context);
+     const { default: handler } = await import("../../../api/proxy.js");
+     const targetUrl = rewriteUrl(context.request, "newprovider");
+     return handler(new Request(targetUrl, context.request));
+   }
+   ```
 
 If a provider exposes reasoning outside `content`, add provider-aware cache, strip, and inject handling for that field. MiniMax uses `reasoning_split: true` with `reasoning_details`; DeepSeek and Kimi use `reasoning_content`.
 
@@ -80,6 +93,18 @@ Required env vars:
 - Pass `REDIS_URL=redis://redis:6379` to use local Redis. Upstash (`KV_URL` + `KV_TOKEN`) is also supported.
 - The `ioredis` client is created in `server.js` and injected via `setKvDriver()`. This pattern must be preserved so `proxy.js` remains Edge-safe.
 - Health check endpoint: `GET /health` → `200 ok`.
+
+### EdgeOne Pages
+
+EdgeOne Pages edge functions live in the `edge-functions/` directory with file-based routing. Each file exports an `onRequest(context)` handler.
+
+- **KV variable binding:** defaults to `cursorproxy_kv` — override via `EDGEONE_KV_BINDING` env var. Create and bind the namespace in the EdgeOne console, then `edgeone pages deploy .`.
+- **`edge-functions/_shared/proxy.js`** provides:
+  - `setupCompatibility(context)` — shims `process.env` from `context.env` and registers the KV binding. Must be called before `api/proxy.js` is loaded (proxy.js reads `process.env` at module evaluation time).
+  - `rewriteUrl(req, provider)` — rewrites incoming URLs to `/api/proxy?provider=X&path=Y` format.
+- Each route handler in `edge-functions/*/v1/[[default]].js` imports the shared utility, calls `setupCompatibility`, then dynamically imports `api/proxy.js` to ensure `process.env` is available at import time.
+- EdgeOne KV has no native TTL — `api/kv.js` wraps values as `{v: "<value>", e: <expiry_ms>}` and sanitizes keys by replacing `:` with `_` (EdgeOne KV only allows `[a-zA-Z0-9_]` in key names).
+- No Dockerfile, `server.js`, or external Redis is needed for EdgeOne deployment.
 
 ---
 
