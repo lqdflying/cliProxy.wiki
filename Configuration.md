@@ -20,12 +20,15 @@
 | `VISION_API_URL` | No | `https://api.minimax.io/v1/coding_plan/vlm` | Override vision API endpoint |
 | `VISION_MODEL` | No | `MiniMax-VL-01` | Vision model name (MiniMax VL-01 or `gpt-4o-mini` for OpenAI) |
 | `VISION_API_KEY` | Only if `VISION_API_PROVIDER=openai` | — | OpenAI API key for vision (not needed for MiniMax VL-01) |
+| `VISION_TIMEOUT_MS` | No | `15000` | Per-image vision API call timeout (ms). On Vercel the function is killed at ~25 s if no initial response is sent, so a stuck vision call would block the whole request. Failed images become a placeholder; siblings still succeed. Set to `0` to disable (recommended only on Docker). |
+| `VISION_CONCURRENCY` | No | `2` | Maximum parallel vision API calls per request. Lower if the vision endpoint rate-limits on bursts; raise if your quota allows. |
 | `DEBUG` | No | `false` | Set to `"true"` to enable verbose logs |
 | `PORT` | No | `3000` | HTTP port (Docker only) |
 | `KV_TTL_SECONDS` | No | `7200` | Default TTL (seconds) for cached reasoning + vision results |
 | `KV_RETRY_DELAYS_MS` | No | `40,120,240,400` | Comma-separated retry waits (ms) when fetching cached reasoning on the next turn. Total = sum. Tune up if your KV has cold-start latency |
 | `UPSTREAM_CONNECT_TIMEOUT_MS` | No | `15000` | Connect-phase fetch timeout (ms) for upstream providers. Cleared once headers arrive — does **not** abort streaming bodies. Set to `0` to disable. Applies on both Vercel and Docker |
 | `STREAM_TIMEOUT_SECONDS` | No | `280` (Vercel) / `0` (Docker) | Wall-clock cap on a streaming response. `0` disables |
+| `PRESTREAM_BUDGET_MS` | No | `22000` | **Vercel only.** If reasoning-injection + vision conversion take longer than this, return a clean `504 prestream_timeout` instead of being killed by the platform at ~25 s. Ignored on Docker. |
 | `SHUTDOWN_GRACE_MS` | No | `25000` | Docker only. After `SIGTERM`/`SIGINT`, drain in-flight requests up to this many ms before forcing exit |
 
 > [!IMPORTANT]
