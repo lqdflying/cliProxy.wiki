@@ -81,27 +81,60 @@ Do **not** commit `.env`; keep keys only on the server or in your secrets manage
 
 #### Standard Docker Compose (with local Redis)
 
-Put all secrets and `REDIS_URL` in a **`.env`** file next to the compose file (see `.env.example`). For Redis in Compose, use `REDIS_URL=redis://redis:6379` in `.env`.
+A ready-to-use `docker-compose.yml` is included in the repo. Copy `.env.example` to `.env`, fill in your API keys and `REDIS_URL=redis://redis:6379`, then:
+
+```bash
+cp .env.example .env
+# Edit .env with your API keys, then:
+docker compose up -d
+```
+
+The compose file includes:
+
+- **Local Redis 7** with health check and persistent data volume
+- **Log rotation**: json-file driver capped at 10 MiB x 3 files per container
+- **`DEBUG`** support: set `DEBUG=true` in `.env` (not in the compose YAML) to enable verbose request/response logs
 
 ```yaml
 services:
-  redis:
-    image: redis:7-alpine
-    restart: unless-stopped
-
-  proxy:
+  cursorproxy:
     image: lqdflying/cursorproxy:latest
-    pull_policy: always
+    restart: unless-stopped
     ports:
       - "127.0.0.1:3000:3000"
     env_file:
       - .env
     depends_on:
-      - redis
+      redis:
+        condition: service_healthy
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  redis:
+    image: redis:7-alpine
     restart: unless-stopped
+    command: redis-server --loglevel warning --save 60 1 --save 300 10
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+volumes:
+  redis_data:
 ```
 
-> To use Upstash instead of local Redis, set `KV_URL` and `KV_TOKEN` in `.env` and remove `REDIS_URL` (or leave Redis out of the stack).
+> **Log control:** Set `DEBUG=true` in `.env` to enable per-request access logs (`[cursorProxy:server]`) and verbose proxy internals (`[cursorProxy:proxy]` START, INJECT, etc.). Leave it commented for production. Log rotation prevents disk exhaustion even with DEBUG on.
 
 #### 1Panel server
 
