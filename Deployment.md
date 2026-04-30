@@ -142,31 +142,52 @@ volumes:
 
 ```yaml
 services:
-  redis:
-    image: redis:7-alpine
-    restart: unless-stopped
-    networks:
-      - 1panel-network
-
-  proxy:
+  cursorproxy:
     image: lqdflying/cursorproxy:latest
-    pull_policy: always
+    restart: unless-stopped
     ports:
       - "127.0.0.1:3000:3000"
     env_file:
       - .env
     depends_on:
-      - redis
-    restart: unless-stopped
+      redis:
+        condition: service_healthy
     networks:
       - 1panel-network
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    command: redis-server --loglevel warning --save 60 1 --save 300 10
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+    networks:
+      - 1panel-network
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
 
 networks:
   1panel-network:
     external: true
+
+volumes:
+  redis_data:
 ```
 
-Then in **1Panel → Website → Reverse Proxy**, set the upstream to `http://proxy:3000` (container name) or `http://127.0.0.1:3000`. Enable **streaming** / disable buffering in the proxy settings so SSE responses are not buffered.
+Then in **1Panel → Website → Reverse Proxy**, set the upstream to `http://cursorproxy:3000` (container name) or `http://127.0.0.1:3000`. Enable **streaming** / disable buffering in the proxy settings so SSE responses are not buffered.
 
 The Docker image is automatically built and pushed to [hub.docker.com/r/lqdflying/cursorproxy](https://hub.docker.com/r/lqdflying/cursorproxy) on every commit via GitHub Actions (`linux/amd64` + `linux/arm64`).
 
