@@ -99,6 +99,7 @@ The compose file includes:
 services:
   cursorproxy:
     image: lqdflying/cursorproxy:latest
+    pull_policy: always
     restart: unless-stopped
     ports:
       - "127.0.0.1:3000:3000"
@@ -144,6 +145,7 @@ volumes:
 services:
   cursorproxy:
     image: lqdflying/cursorproxy:latest
+    pull_policy: always
     restart: unless-stopped
     ports:
       - "127.0.0.1:3000:3000"
