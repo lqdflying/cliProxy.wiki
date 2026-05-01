@@ -181,6 +181,25 @@ services:
         max-size: "10m"
         max-file: "3"
 
+  redis-exporter:
+    image: oliver006/redis_exporter:v1.66.0-alpine
+    container_name: redis-exporter
+    restart: unless-stopped
+    environment:
+      REDIS_ADDR: "redis://redis:6379"
+    expose:
+      - "9121"
+    depends_on:
+      redis:
+        condition: service_healthy
+    networks:
+      - 1panel-network
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
 networks:
   1panel-network:
     external: true
@@ -189,7 +208,73 @@ volumes:
   redis_data:
 ```
 
+```bash
+docker compose up -d --remove-orphans
+
+# Verify exporter is working
+docker compose exec redis-exporter wget -qO- http://localhost:9121/metrics | grep redis_uptime_in_seconds
+```
+
 Then in **1Panel → Website → Reverse Proxy**, set the upstream to `http://cursorproxy:3000` (container name) or `http://127.0.0.1:3000`. Enable **streaming** / disable buffering in the proxy settings so SSE responses are not buffered.
+
+#### Redis Monitoring (Prometheus + Grafana)
+
+After deploying the stack above, monitor Redis via **Prometheus** and **Grafana** — both installable from the 1Panel App Store.
+
+**Stack overview:**
+
+- **redis_exporter** — scrapes Redis metrics, exposes on `:9121`
+- **Prometheus** — scrapes `redis-exporter`
+- **Grafana** — visualizes Prometheus data
+
+**Prometheus Config**
+
+Edit via 1Panel UI (do not use shell append — 1Panel controls the file lifecycle):
+
+```
+1Panel → Apps → Prometheus → Config file editor
+/opt/1panel/apps/prometheus/prometheus/conf/prometheus.yml
+```
+
+Append under `scrape_configs`:
+
+```yaml
+  - job_name: "redis"
+    static_configs:
+      - targets: ["redis-exporter:9121"]
+```
+
+Restart Prometheus via 1Panel. Verify:
+
+```bash
+curl -s http://localhost:9090/api/v1/targets | python3 -m json.tool | grep -A5 "redis"
+# Expected: "health": "up"
+```
+
+**Grafana Data Source**
+
+1. Grafana → Connections → Data sources → **Add data source** → Prometheus
+2. URL: `http://<prometheus-container-name>:9090` — find it with `docker ps | grep prometheus` (e.g. `1Panel-prometheus-q2vC`)
+3. **Save & Test** → green checkmark
+
+**Import Dashboard**
+
+1. Grafana → Dashboards → **Import**
+2. Dashboard ID: `14091` → **Load**
+3. Select the Prometheus data source → **Import**
+
+**Grafana Site Integrity (1Panel)**
+
+1Panel → Security → Site Integrity → `grafana.yourdomain` row:
+- **Website** row: leave as-is
+- **Application** row: **Stop** (disable)
+
+Grafana is a dynamic app that continuously writes to its own directory (sqlite, sessions, plugins). File tamper protection conflicts with this by design. Grafana's own login auth + HTTPS reverse proxy is sufficient.
+
+> [!NOTE]
+> - `redis-exporter` uses `expose` not `ports` — Prometheus reaches it via `1panel-network`, host cannot access `:9121` directly (correct by design)
+> - Always edit `prometheus.yml` via 1Panel UI editor, never via shell append
+> - `pull_policy: always` on cursorproxy — pulls latest image on every `docker compose up`
 
 The Docker image is automatically built and pushed to [hub.docker.com/r/lqdflying/cursorproxy](https://hub.docker.com/r/lqdflying/cursorproxy) on every commit via GitHub Actions (`linux/amd64` + `linux/arm64`).
 
