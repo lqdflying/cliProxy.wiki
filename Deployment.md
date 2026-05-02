@@ -276,6 +276,218 @@ Grafana is a dynamic app that continuously writes to its own directory (sqlite, 
 > - Always edit `prometheus.yml` via 1Panel UI editor, never via shell append
 > - `pull_policy: always` on cursorproxy — pulls latest image on every `docker compose up`
 
+#### Custom Redis Commands Stat Panel
+
+Add a Stat panel to the dashboard showing Redis **Reads** (GET), **Writes** (SET), and **Total** for the selected time window.
+
+**PromQL Queries**
+
+| Query | PromQL |
+|-------|--------|
+| A (Reads) | `avg(increase(redis_commands_total{instance=~"$instance", cmd="get"}[$__range]))` |
+| B (Writes) | `avg(increase(redis_commands_total{instance=~"$instance", cmd="set"}[$__range]))` |
+
+Expression C (Total) uses `$A + $B` — click **+ Expression** (not _+ Add query_), set operation to `Math`.
+
+**Panel Settings**
+
+| Setting | Value |
+|---------|-------|
+| Visualization | **Stat** |
+| Query A Legend | `Reads` |
+| Query B Legend | `Writes` |
+| Value options → Show | **All values** |
+| Calculation | **Last** |
+| Unit | **Number** |
+| Decimals | `0` |
+| Graph mode | **None** |
+| Field min/max | ON |
+| Color scheme | **Classic palette** |
+| Query options → Relative time | `now/M` (locks to current month) |
+
+**Rename Expression C to "Total"**
+
+Transformations tab → Add transformation → **Rename fields by regex**:
+
+| Field | Value |
+|-------|-------|
+| Match | `C` |
+| Replace | `Total` |
+
+#### Loki Log Integration
+
+Loki aggregates Docker container logs and makes them queryable in Grafana. This is the recommended way to inspect cursorproxy logs in production.
+
+##### Install Loki Docker Driver
+
+```bash
+docker plugin install grafana/loki-docker-driver:latest --alias loki --grant-all-permissions
+```
+
+##### loki-config.yaml
+
+Create alongside your `docker-compose.yml`:
+
+```yaml
+auth_enabled: false
+
+server:
+  http_listen_port: 3100
+
+common:
+  path_prefix: /loki
+  storage:
+    filesystem:
+      chunks_directory: /loki/chunks
+      rules_directory: /loki/rules
+  replication_factor: 1
+  ring:
+    instance_addr: 127.0.0.1
+    kvstore:
+      store: inmemory
+
+schema_config:
+  configs:
+    - from: 2020-10-24
+      store: tsdb
+      object_store: filesystem
+      schema: v13
+      index:
+        prefix: index_
+        period: 24h
+
+compactor:
+  working_directory: /loki/compactor
+  retention_enabled: true
+  delete_request_store: filesystem
+
+limits_config:
+  retention_period: 168h
+```
+
+##### Updated docker-compose.yml (1Panel + Loki)
+
+Add the `loki` service and switch `cursorproxy` to the Loki logging driver:
+
+```yaml
+services:
+  cursorproxy:
+    image: lqdflying/cursorproxy:latest
+    pull_policy: always
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:3000:3000"
+    env_file:
+      - .env
+    depends_on:
+      redis:
+        condition: service_healthy
+    networks:
+      - 1panel-network
+    logging:
+      driver: loki
+      options:
+        loki-url: "http://127.0.0.1:3100/loki/api/v1/push"
+        loki-external-labels: "container=cursorproxy"
+        max-size: "10m"
+        max-file: "3"
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    command: redis-server --loglevel warning --save 60 1 --save 300 10
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+    networks:
+      - 1panel-network
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  redis-exporter:
+    image: oliver006/redis_exporter:latest
+    pull_policy: always
+    container_name: redis-exporter
+    restart: unless-stopped
+    environment:
+      REDIS_ADDR: "redis://redis:6379"
+    expose:
+      - "9121"
+    depends_on:
+      redis:
+        condition: service_healthy
+    networks:
+      - 1panel-network
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  loki:
+    image: grafana/loki:latest
+    pull_policy: always
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:3100:3100"
+    volumes:
+      - ./loki-config.yaml:/etc/loki/local-config.yaml
+      - loki_data:/loki
+    command: -config.file=/etc/loki/local-config.yaml
+    networks:
+      - 1panel-network
+
+networks:
+  1panel-network:
+    external: true
+
+volumes:
+  redis_data:
+  loki_data:
+```
+
+Start and verify Loki is ready:
+
+```bash
+docker compose up -d
+
+# Wait ~20s for Loki startup
+sleep 20 && curl http://127.0.0.1:3100/ready
+# Expected output: ready
+```
+
+##### Add Loki Data Source in Grafana
+
+1. Grafana → Connections → Data sources → **Add data source** → **Loki**
+2. URL: `http://loki:3100`
+3. **Save & Test** → green checkmark
+
+##### Add Logs Panel to Dashboard
+
+1. Open the dashboard → **Add** → **Visualization**
+2. Visualization type: **Logs**
+3. Data source: **Loki**
+4. Query:
+
+```logql
+{container="cursorproxy"}
+```
+
+5. Panel settings:
+   - **Show timestamps**: ON
+   - **Order**: Newest first (or Oldest first + enable _Show controls_ for scroll-to-bottom)
+   - **Enable log details**: ON
+
+> [!TIP]
+> Filter by time range in the top-right date picker to narrow down logs. To view raw log lines with their metadata, toggle **Table** view in the panel.
+
 The Docker image is automatically built and pushed to [hub.docker.com/r/lqdflying/cursorproxy](https://hub.docker.com/r/lqdflying/cursorproxy) on every commit via GitHub Actions (`linux/amd64` + `linux/arm64`).
 
 ### Option C — EdgeOne Pages
