@@ -7,6 +7,7 @@
 | `CURSORPROXY_API_KEY` | **Recommended** (required for production) | — | Secret the client sends as `Authorization: Bearer …` or `x-api-key`. If unset, the proxy does **not** authenticate clients (local dev only). |
 | `CURSORPROXY_MODELS` | No | — | Comma- or newline-separated model IDs returned by `GET /v1/models` for client discovery. Duplicates are removed. |
 | `DEEPSEEK_API_KEY` | Yes, when routing to DeepSeek | — | Upstream DeepSeek API key (server-side only) |
+| `DEEPSEEK_REASONING_EFFORT` | No | `high` | DeepSeek thinking effort: `high` (default) or `max` |
 | `KIMI_API_KEY` | Yes, when routing to Kimi | — | Upstream Kimi API key |
 | `MINIMAX_API_KEY` | Yes, when routing to MiniMax | — | Upstream MiniMax API key |
 | `REDIS_URL` | Docker: recommended | — | Local Redis URL e.g. `redis://redis:6379` — takes priority over Upstash |
