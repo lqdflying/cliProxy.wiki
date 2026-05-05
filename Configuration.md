@@ -12,7 +12,7 @@
 | `MINIMAX_API_KEY` | Yes, when routing to MiniMax | — | Upstream MiniMax API key |
 | `AZURE_FOUNDRY_API_KEY` | Yes, when routing to Azure Foundry | — | Upstream Azure Foundry API key |
 | `AZURE_FOUNDRY_RESOURCE` | Yes, when routing to Azure Foundry | — | Azure Foundry resource name (e.g. `quand-mos8to0k-eastus2`) |
-| `AZURE_FOUNDRY_API_VERSION` | No | `2024-12-01-preview` | Azure OpenAI API version (YYYY-MM-DD format) |
+| `AZURE_FOUNDRY_API_VERSION` | No | `2025-04-01-preview` | Azure OpenAI API version (YYYY-MM-DD format) |
 | `REDIS_URL` | Docker: recommended | — | Local Redis URL e.g. `redis://redis:6379` — takes priority over Upstash |
 | `KV_URL` | Vercel: **Yes** | — | Upstash Redis REST URL |
 | `KV_TOKEN` | Vercel: **Yes** | — | Upstash Redis read-write token |
