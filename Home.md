@@ -1,6 +1,6 @@
 # cursorProxy — Multi-Provider Reasoning & Vision Proxy
 
-A lightweight proxy for **DeepSeek**, **Kimi**, and **MiniMax** APIs, deployable on Vercel, Docker, and EdgeOne Pages.
+A lightweight proxy for **DeepSeek**, **Kimi**, **MiniMax**, and **Azure Foundry** APIs, deployable on Vercel, Docker, and EdgeOne Pages.
 
 **Reasoning bridge:** For DeepSeek and Kimi, it **caches `reasoning_content` by conversation position and injects it back into subsequent requests**. For MiniMax, it enables `reasoning_split` and bridges `reasoning_details` the same way.
 
@@ -62,7 +62,7 @@ Choose one:
 - Supports any OpenAI-compatible vision endpoint via `VISION_API_URL`
 
 > [!NOTE]
-> **Kimi is left untouched** — it supports vision natively, so images pass through directly without conversion.
+> **Kimi and Azure Anthropic (Claude) are left untouched** — they support vision natively, so images pass through directly without conversion. Azure OpenAI (GPT) also supports vision natively.
 
 ## Why conversation-position hashing?
 

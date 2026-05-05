@@ -12,6 +12,7 @@ Before deploying, make sure you have:
   - **DeepSeek**: [platform.deepseek.com](https://platform.deepseek.com) → API Keys
   - **Kimi**: [platform.moonshot.ai](https://platform.moonshot.ai) → [API Keys](https://platform.moonshot.ai/console/api-keys) (set `UPSTREAM_KIMI=https://api.moonshot.cn` if your account uses the China API endpoint)
   - **MiniMax**: [platform.minimax.io](https://platform.minimax.io) → API Keys
+  - **Azure Foundry**: [ai.azure.com](https://ai.azure.com) → Deploy models → Get API key. Set `AZURE_FOUNDRY_API_KEY` and `AZURE_FOUNDRY_RESOURCE` (your resource name, e.g. `quand-mos8to0k-eastus2`) in your deployment env vars.
 - **Vision API** (required if you want to paste screenshots/images in Cursor chat):
   - **MiniMax VL-01** (default): reuses `MINIMAX_API_KEY` — no extra key needed
   - **OpenAI Vision**: requires a separate `OPENAI_API_KEY` (set `VISION_API_PROVIDER=openai`)
@@ -492,7 +493,7 @@ The Docker image is automatically built and pushed to [hub.docker.com/r/lqdflyin
 
 ### Option C — EdgeOne Pages
 
-EdgeOne Pages runs edge functions on 3200+ global nodes with built-in KV storage — no Dockerfile, server.js, or external Redis needed. The `edge-functions/` directory is auto-detected.
+EdgeOne Pages runs edge functions on 3200+ global nodes with built-in KV storage — no Dockerfile, server.js, or external Redis needed. The `edge-functions/` directory is auto-detected (including new providers like `azure-openai/` and `azure-anthropic/`).
 
 **Prerequisites:** A Tencent Cloud EdgeOne account at [edgeone.ai](https://edgeone.ai).
 

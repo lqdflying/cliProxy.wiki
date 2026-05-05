@@ -10,6 +10,9 @@
 | `DEEPSEEK_REASONING_EFFORT` | No | `high` | DeepSeek thinking effort: `high` (default) or `max` |
 | `KIMI_API_KEY` | Yes, when routing to Kimi | — | Upstream Kimi API key |
 | `MINIMAX_API_KEY` | Yes, when routing to MiniMax | — | Upstream MiniMax API key |
+| `AZURE_FOUNDRY_API_KEY` | Yes, when routing to Azure Foundry | — | Upstream Azure Foundry API key |
+| `AZURE_FOUNDRY_RESOURCE` | Yes, when routing to Azure Foundry | — | Azure Foundry resource name (e.g. `quand-mos8to0k-eastus2`) |
+| `AZURE_FOUNDRY_API_VERSION` | No | `2024-12-01-preview` | Azure OpenAI API version (YYYY-MM-DD format) |
 | `REDIS_URL` | Docker: recommended | — | Local Redis URL e.g. `redis://redis:6379` — takes priority over Upstash |
 | `KV_URL` | Vercel: **Yes** | — | Upstash Redis REST URL |
 | `KV_TOKEN` | Vercel: **Yes** | — | Upstash Redis read-write token |
@@ -57,7 +60,9 @@ openssl rand -base64 32 | tr -d '\n'
 
 ## Routing
 
-For the unified base URL `https://<host>/v1`, the upstream provider is chosen from the JSON `model` field (`deepseek…`, `kimi…`, `minimax…` / `MiniMax…`, case-insensitive for the prefix). Requests without a model default to **DeepSeek** unless you append `?provider=kimi` or `?provider=minimax`.
+For the unified base URL `https://<host>/v1`, the upstream provider is chosen from the JSON `model` field (`deepseek…`, `kimi…`, `minimax…` / `MiniMax…`, `azure/…`, case-insensitive for the prefix). Requests without a model default to **DeepSeek** unless you append `?provider=kimi` or `?provider=minimax`.
+
+`azure/claude*` models (e.g. `azure/claude-sonnet-4-6`) route to the **Azure Anthropic** endpoint. Other `azure/*` models (e.g. `azure/gpt-5.5`) route to the **Azure OpenAI** endpoint. The `azure/` prefix is stripped before forwarding — Azure expects only the bare deployment name.
 
 `GET /v1/models` is handled locally by the proxy and returns an OpenAI-compatible model list from `CURSORPROXY_MODELS`. If `CURSORPROXY_MODELS` is unset or empty, the endpoint returns an empty list. The endpoint follows the same `CURSORPROXY_API_KEY` authentication as chat requests.
 
@@ -73,8 +78,8 @@ Use **one** OpenAI-compatible base URL. Cursor sends **`CURSORPROXY_API_KEY`** (
 
 | Mode | Base URL | How provider is chosen |
 |---|---|---|
-| **Unified (recommended)** | `https://<your-host>/v1` | From `model`: `deepseek*`, `kimi*`, `minimax*` / `MiniMax*` |
-| **Legacy path override** | `https://<your-host>/deepseek/v1`, `/kimi/v1`, `/minimax/v1` | Upstream provider is fixed by the path segment only. **Authentication is unchanged:** if `CURSORPROXY_API_KEY` is set, Cursor must still send it on every request (legacy URLs do **not** skip the proxy key). |
+| **Unified (recommended)** | `https://<your-host>/v1` | From `model`: `deepseek*`, `kimi*`, `minimax*` / `MiniMax*`, `azure/*` |
+| **Legacy path override** | `https://<your-host>/deepseek/v1`, `/kimi/v1`, `/minimax/v1`, `/azure-openai/v1`, `/azure-anthropic/v1` | Upstream provider is fixed by the path segment only. **Authentication is unchanged:** if `CURSORPROXY_API_KEY` is set, Cursor must still send it on every request (legacy URLs do **not** skip the proxy key). |
 
 When `CURSORPROXY_API_KEY` is unset (local dev only), no client secret is required for any path, unified or legacy.
 
@@ -85,6 +90,8 @@ When `CURSORPROXY_API_KEY` is unset (local dev only), no client secret is requir
 | DeepSeek | **`deepseek-v4-pro`**, **`deepseek-v4-flash`** ([official V4 IDs](https://api-docs.deepseek.com/news/news260424)) |
 | Kimi | `kimi-k2.6`, `kimi-k2-thinking` |
 | MiniMax | `MiniMax-M2.7`, `MiniMax-M2.5` |
+|| Azure Foundry (OpenAI) | `azure/gpt-5.5` (any `azure/` prefixed non-Claude model) |
+|| Azure Foundry (Claude) | `azure/claude-sonnet-4-6`, `azure/claude-opus-4-7`, `azure/claude-haiku-4-5` |
 
 In Cursor → **Settings → Models → Add Custom Model**:
 
