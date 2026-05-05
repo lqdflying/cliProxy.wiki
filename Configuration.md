@@ -69,7 +69,7 @@ For the unified base URL `https://<host>/v1`, the upstream provider is chosen fr
 Example:
 
 ```bash
-CURSORPROXY_MODELS=deepseek-v4-pro,kimi-k2.6,MiniMax-M2.7
+CURSORPROXY_MODELS=deepseek-v4-pro,kimi-k2.6,MiniMax-M2.7,azure/claude-sonnet-4-6,azure/gpt-5.5
 ```
 
 ## Configure Cursor (or any OpenAI-compatible client)
