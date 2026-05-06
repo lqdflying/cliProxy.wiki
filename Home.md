@@ -75,5 +75,5 @@ Cursor may send assistant message `content` as a structured array `[{"type":"tex
 - [[Deployment]] — Deploy to Vercel, Docker, EdgeOne Pages, or self-hosted with Nginx
 - [[Configuration]] — Environment variables, API keys, and Cursor setup
 - [[Architecture]] — How the proxy works, request flow, and TLS
-- [Advanced Usage](./Advanced-Usage-for-CursorProxy) — OAI VSCode Plugin and other OpenAI-compatible clients
+- [Advanced Usage](Advanced-Usage-for-CursorProxy) — OAI VSCode Plugin and other OpenAI-compatible clients
 - [[Development]] — Contributing, adding providers, and code style
