@@ -94,6 +94,6 @@ The same pattern works for any tool that speaks the OpenAI chat completions API:
 
 ## See Also
 
-- [Configuration](./Configuration) — Environment variables and Cursor-specific setup
-- [Architecture](./Architecture) — How the proxy routes requests internally
-- [Deployment](./Deployment) — Deploying cursorProxy to Vercel or Docker
+- [[Configuration]] — Environment variables and Cursor-specific setup
+- [[Architecture]] — How the proxy routes requests internally
+- [[Deployment]] — Deploying cursorProxy to Vercel or Docker
