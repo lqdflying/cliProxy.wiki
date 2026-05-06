@@ -63,7 +63,7 @@ The proxy runs as a **Vercel Edge Function** — zero cold starts, global distri
 
 1. Fork or clone this repo.
 2. Go to **[vercel.com/new](https://vercel.com/new)** and import the repository.
-3. In the **Environment Variables** section, add the variables from the [[Configuration]] page.
+3. In the **Environment Variables** section, add the variables from the [Configuration](./Configuration) page.
 4. Click **Deploy**.
 
 ### Option B — Docker (self-hosted)
