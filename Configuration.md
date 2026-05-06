@@ -2,43 +2,43 @@
 
 ## Environment Variables
 
-| Variable | Required | Default | Description |
-|---|---|---|---|
-| `CURSORPROXY_API_KEY` | **Recommended** (required for production) | — | Secret the client sends as `Authorization: Bearer …` or `x-api-key`. If unset, the proxy does **not** authenticate clients (local dev only). |
-| `CURSORPROXY_MODELS` | No | — | Comma- or newline-separated model IDs returned by `GET /v1/models` for client discovery. Duplicates are removed. |
-| `DEEPSEEK_API_KEY` | Yes, when routing to DeepSeek | — | Upstream DeepSeek API key (server-side only) |
-| `DEEPSEEK_REASONING_EFFORT` | No | `high` | DeepSeek thinking effort: `high` (default) or `max` |
-| `KIMI_API_KEY` | Yes, when routing to Kimi | — | Upstream Kimi API key |
-| `MINIMAX_API_KEY` | Yes, when routing to MiniMax | — | Upstream MiniMax API key |
-| `AZURE_FOUNDRY_API_KEY` | Yes, when routing to Azure Foundry | — | Upstream Azure Foundry API key (used as `api-key` for OpenAI, `x-api-key` for Anthropic) |
-| `AZURE_FOUNDRY_RESOURCE` | Yes, when routing to Azure Foundry | — | Azure Foundry resource name (e.g. `cloudops-llm-us2-api`) |
-| `AZURE_OPENAI_API_VERSION` | No | `2025-04-01-preview` | Azure OpenAI Responses API version (YYYY-MM-DD format) |
-| `AZURE_OPENAI_ENDPOINT` | No | `https://{resource}.cognitiveservices.azure.com` | Override Azure OpenAI base URL |
-| `AZURE_ANTHROPIC_ENDPOINT` | No | `https://{resource}.services.ai.azure.com` | Override Azure Anthropic base URL |
-| `AZURE_OPENAI_REASONING_EFFORT` | No | — | Force `reasoning.effort` for Azure OpenAI reasoning models: `none`, `minimal`, `low`, `medium`, `high`, `xhigh` (model support varies) |
-| `AZURE_ANTHROPIC_THINKING` | No | — | Default Claude thinking mode when request omits it: `adaptive` or `disabled` |
-| `AZURE_ANTHROPIC_EFFORT` | No | — | Default Claude `output_config.effort` when request omits it: `low`, `medium`, `high`, or `max` |
-| `REDIS_URL` | Docker: recommended | — | Local Redis URL e.g. `redis://redis:6379` — takes priority over Upstash |
-| `KV_URL` | Vercel: **Yes** | — | Upstash Redis REST URL |
-| `KV_TOKEN` | Vercel: **Yes** | — | Upstash Redis read-write token |
-| `EDGEONE_KV_BINDING` | EdgeOne: no | `cursorproxy_kv` | KV namespace binding variable name in EdgeOne Pages edge functions |
-| `UPSTREAM_DEEPSEEK` | No | `https://api.deepseek.com` | Override DeepSeek upstream base URL |
-| `UPSTREAM_KIMI` | No | `https://api.moonshot.ai` | Override Kimi upstream base URL |
-| `UPSTREAM_MINIMAX` | No | `https://api.minimax.io` | Override MiniMax upstream base URL |
-| `VISION_API_PROVIDER` | No | `minimax_vl` | Vision backend: `minimax_vl` (default, uses `MINIMAX_API_KEY`) or `openai` (requires `VISION_API_KEY`) |
-| `VISION_API_URL` | No | `https://api.minimax.io/v1/coding_plan/vlm` | Override vision API endpoint |
-| `VISION_MODEL` | No | `MiniMax-VL-01` | Vision model name (MiniMax VL-01 or `gpt-4o-mini` for OpenAI) |
-| `VISION_API_KEY` | Only if `VISION_API_PROVIDER=openai` | — | OpenAI API key for vision (not needed for MiniMax VL-01) |
-| `VISION_TIMEOUT_MS` | No | `15000` | Per-image vision API call timeout (ms). On Vercel the function is killed at ~25 s if no initial response is sent, so a stuck vision call would block the whole request. Failed images become a placeholder; siblings still succeed. Set to `0` to disable (recommended only on Docker). |
-| `VISION_CONCURRENCY` | No | `2` | Maximum parallel vision API calls per request. Lower if the vision endpoint rate-limits on bursts; raise if your quota allows. |
-| `DEBUG` | No | `false` | Set to `"true"` to enable verbose logs |
-| `PORT` | No | `3000` | HTTP port (Docker only) |
-| `KV_TTL_SECONDS` | No | `7200` | Default TTL (seconds) for cached reasoning + vision results |
-| `KV_RETRY_DELAYS_MS` | No | `40,120,240,400` | Comma-separated retry waits (ms) when fetching cached reasoning on the next turn. Total = sum. Tune up if your KV has cold-start latency |
-| `UPSTREAM_CONNECT_TIMEOUT_MS` | No | `15000` | Connect-phase fetch timeout (ms) for upstream providers. Cleared once headers arrive — does **not** abort streaming bodies. Set to `0` to disable. Applies on both Vercel and Docker |
-| `STREAM_TIMEOUT_SECONDS` | No | `280` (Vercel) / `0` (Docker) | Wall-clock cap on a streaming response. `0` disables |
-| `PRESTREAM_BUDGET_MS` | No | `22000` | **Vercel only.** If reasoning-injection + vision conversion take longer than this, return a clean `504 prestream_timeout` instead of being killed by the platform at ~25 s. Ignored on Docker. |
-| `SHUTDOWN_GRACE_MS` | No | `25000` | Docker only. After `SIGTERM`/`SIGINT`, drain in-flight requests up to this many ms before forcing exit |
+| Variable | Required | Description |
+|---|---|---|
+| `CURSORPROXY_API_KEY` | **Recommended** (required for production) | Secret the client sends as `Authorization: Bearer …` or `x-api-key`. If unset, the proxy does **not** authenticate clients (local dev only). |
+| `CURSORPROXY_MODELS` | No | Comma- or newline-separated model IDs returned by `GET /v1/models` for client discovery. Duplicates are removed. |
+| `DEEPSEEK_API_KEY` | Yes, when routing to DeepSeek | Upstream DeepSeek API key (server-side only) |
+| `DEEPSEEK_REASONING_EFFORT` | No | DeepSeek thinking effort. Default: `high`. Also accepts `max`. |
+| `KIMI_API_KEY` | Yes, when routing to Kimi | Upstream Kimi API key |
+| `MINIMAX_API_KEY` | Yes, when routing to MiniMax | Upstream MiniMax API key |
+| `AZURE_FOUNDRY_API_KEY` | Yes, when routing to Azure Foundry | Upstream Azure Foundry API key (used as `api-key` for OpenAI, `x-api-key` for Anthropic) |
+| `AZURE_FOUNDRY_RESOURCE` | Yes, when routing to Azure Foundry | Azure Foundry resource name (e.g. `cloudops-llm-us2-api`) |
+| `AZURE_OPENAI_API_VERSION` | No | Azure OpenAI Responses API version (YYYY-MM-DD format). Default: `2025-04-01-preview`. |
+| `AZURE_OPENAI_ENDPOINT` | No | Override Azure OpenAI base URL. Default: `https://{resource}.cognitiveservices.azure.com`. |
+| `AZURE_ANTHROPIC_ENDPOINT` | No | Override Azure Anthropic base URL. Default: `https://{resource}.services.ai.azure.com`. |
+| `AZURE_OPENAI_REASONING_EFFORT` | No | Force `reasoning.effort` for Azure OpenAI reasoning models: `none`, `minimal`, `low`, `medium`, `high`, `xhigh` (model support varies) |
+| `AZURE_ANTHROPIC_THINKING` | No | Default Claude thinking mode when request omits it: `adaptive` or `disabled` |
+| `AZURE_ANTHROPIC_EFFORT` | No | Default Claude `output_config.effort` when request omits it: `low`, `medium`, `high`, or `max` |
+| `REDIS_URL` | Docker: recommended | Local Redis URL e.g. `redis://redis:6379` — takes priority over Upstash |
+| `KV_URL` | Vercel: **Yes** | Upstash Redis REST URL |
+| `KV_TOKEN` | Vercel: **Yes** | Upstash Redis read-write token |
+| `EDGEONE_KV_BINDING` | EdgeOne: no | KV namespace binding variable name in EdgeOne Pages edge functions. Default: `cursorproxy_kv`. |
+| `UPSTREAM_DEEPSEEK` | No | Override DeepSeek upstream base URL. Default: `https://api.deepseek.com`. |
+| `UPSTREAM_KIMI` | No | Override Kimi upstream base URL. Default: `https://api.moonshot.ai`. |
+| `UPSTREAM_MINIMAX` | No | Override MiniMax upstream base URL. Default: `https://api.minimax.io`. |
+| `VISION_API_PROVIDER` | No | Vision backend: `minimax_vl` (uses `MINIMAX_API_KEY`) or `openai` (requires `VISION_API_KEY`). Default: `minimax_vl`. |
+| `VISION_API_URL` | No | Override vision API endpoint. Default: `https://api.minimax.io/v1/coding_plan/vlm`. |
+| `VISION_MODEL` | No | Vision model name. Default: `MiniMax-VL-01` (or `gpt-4o-mini` for OpenAI). |
+| `VISION_API_KEY` | Only if `VISION_API_PROVIDER=openai` | OpenAI API key for vision (not needed for MiniMax VL-01) |
+| `VISION_TIMEOUT_MS` | No | Per-image vision API call timeout (ms). Default: `15000`. On Vercel the function is killed at ~25 s if no initial response is sent, so a stuck vision call would block the whole request. Failed images become a placeholder; siblings still succeed. Set to `0` to disable (recommended only on Docker). |
+| `VISION_CONCURRENCY` | No | Maximum parallel vision API calls per request. Default: `2`. Lower if the vision endpoint rate-limits on bursts; raise if your quota allows. |
+| `DEBUG` | No | Set to `"true"` to enable verbose logs. Default: `false`. |
+| `PORT` | No | HTTP port (Docker only). Default: `3000`. |
+| `KV_TTL_SECONDS` | No | Default TTL (seconds) for cached reasoning + vision results. Default: `7200`. |
+| `KV_RETRY_DELAYS_MS` | No | Comma-separated retry waits (ms) when fetching cached reasoning on the next turn. Total = sum. Default: `40,120,240,400`. Tune up if your KV has cold-start latency. |
+| `UPSTREAM_CONNECT_TIMEOUT_MS` | No | Connect-phase fetch timeout (ms) for upstream providers. Default: `15000`. Cleared once headers arrive — does **not** abort streaming bodies. Set to `0` to disable. Applies on both Vercel and Docker. |
+| `STREAM_TIMEOUT_SECONDS` | No | Wall-clock cap on a streaming response. Default: `280` (Vercel) / `0` (Docker). `0` disables. |
+| `PRESTREAM_BUDGET_MS` | No | **Vercel only.** If reasoning-injection + vision conversion take longer than this, return a clean `504 prestream_timeout` instead of being killed by the platform at ~25 s. Default: `22000`. Ignored on Docker. |
+| `SHUTDOWN_GRACE_MS` | No | Docker only. After `SIGTERM`/`SIGINT`, drain in-flight requests up to this many ms before forcing exit. Default: `25000`. |
 
 > [!IMPORTANT]
 > `VISION_API_KEY` is **only required when using OpenAI Vision**. If you use the default `minimax_vl` provider, the proxy automatically reuses your `MINIMAX_API_KEY` — no extra key needed.
