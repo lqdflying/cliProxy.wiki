@@ -10,11 +10,14 @@
 | `DEEPSEEK_REASONING_EFFORT` | No | `high` | DeepSeek thinking effort: `high` (default) or `max` |
 | `KIMI_API_KEY` | Yes, when routing to Kimi | — | Upstream Kimi API key |
 | `MINIMAX_API_KEY` | Yes, when routing to MiniMax | — | Upstream MiniMax API key |
-| `AZURE_FOUNDRY_API_KEY` | Yes, when routing to Azure Foundry | — | Upstream Azure Foundry API key |
-| `AZURE_FOUNDRY_RESOURCE` | Yes, when routing to Azure Foundry | — | Azure Foundry resource name (e.g. `quand-mos8to0k-eastus2`) |
-| `AZURE_FOUNDRY_API_VERSION` | No | `2024-12-01-preview` | Azure OpenAI API version (YYYY-MM-DD format) |
+| `AZURE_FOUNDRY_API_KEY` | Yes, when routing to Azure Foundry | — | Upstream Azure Foundry API key (used as `api-key` for OpenAI, `x-api-key` for Anthropic) |
+| `AZURE_FOUNDRY_RESOURCE` | Yes, when routing to Azure Foundry | — | Azure Foundry resource name (e.g. `cloudops-llm-us2-api`) |
+| `AZURE_OPENAI_API_VERSION` | No | `2025-04-01-preview` | Azure OpenAI Responses API version (YYYY-MM-DD format) |
 | `AZURE_OPENAI_ENDPOINT` | No | `https://{resource}.cognitiveservices.azure.com` | Override Azure OpenAI base URL |
 | `AZURE_ANTHROPIC_ENDPOINT` | No | `https://{resource}.services.ai.azure.com` | Override Azure Anthropic base URL |
+| `AZURE_OPENAI_REASONING_EFFORT` | No | — | Force `reasoning.effort` for Azure OpenAI reasoning models: `none`, `minimal`, `low`, `medium`, `high`, `xhigh` (model support varies) |
+| `AZURE_ANTHROPIC_THINKING` | No | — | Default Claude thinking mode when request omits it: `adaptive` or `disabled` |
+| `AZURE_ANTHROPIC_EFFORT` | No | — | Default Claude `output_config.effort` when request omits it: `low`, `medium`, `high`, or `max` |
 | `REDIS_URL` | Docker: recommended | — | Local Redis URL e.g. `redis://redis:6379` — takes priority over Upstash |
 | `KV_URL` | Vercel: **Yes** | — | Upstash Redis REST URL |
 | `KV_TOKEN` | Vercel: **Yes** | — | Upstash Redis read-write token |
@@ -62,7 +65,7 @@ openssl rand -base64 32 | tr -d '\n'
 
 ## Routing
 
-For the unified base URL `https://<host>/v1`, the upstream provider is chosen from the JSON `model` field (`deepseek…`, `kimi…`, `minimax…` / `MiniMax…`, `azure/…`, case-insensitive for the prefix). Requests without a model default to **DeepSeek** unless you append `?provider=kimi` or `?provider=minimax`.
+For the unified base URL `https://<host>/v1`, the upstream provider is chosen from the JSON `model` field (`deepseek…`, `kimi…`, `minimax…` / `MiniMax…`, `azure/…`, case-insensitive for the prefix). Requests without a model default to **DeepSeek** unless you append `?provider=kimi`, `?provider=minimax`, `?provider=azureopenai`, or `?provider=azureanthropic`.
 
 `azure/claude*` models (e.g. `azure/claude-sonnet-4-6`) route to the **Azure Anthropic** endpoint. Other `azure/*` models (e.g. `azure/gpt-5.5`) route to the **Azure OpenAI** endpoint. The `azure/` prefix is stripped before forwarding — Azure expects only the bare deployment name.
 
