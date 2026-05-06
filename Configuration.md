@@ -5,7 +5,7 @@
 | Variable | Required | Description |
 |---|---|---|
 | `CURSORPROXY_API_KEY` | **Recommended** (required for production) | Secret the client sends as `Authorization: Bearer …` or `x-api-key`. If unset, the proxy does **not** authenticate clients (local dev only). |
-| `CURSORPROXY_MODELS` | No | Comma- or newline-separated model IDs returned by `GET /v1/models` for client discovery. Duplicates are removed. |
+| `CURSORPROXY_MODELS` | No | Comma- or newline-separated **bare model IDs** (no prefix). `GET /v1/models` returns them as `cursorproxy/<id>` for client discovery. Duplicates are removed. |
 | `DEEPSEEK_API_KEY` | Yes, when routing to DeepSeek | Upstream DeepSeek API key (server-side only) |
 | `DEEPSEEK_REASONING_EFFORT` | No | DeepSeek thinking effort. Default: `high`. Also accepts `max`. |
 | `KIMI_API_KEY` | Yes, when routing to Kimi | Upstream Kimi API key |
@@ -65,16 +65,16 @@ openssl rand -base64 32 | tr -d '\n'
 
 ## Routing
 
-For the unified base URL `https://<host>/v1`, the upstream provider is chosen from the JSON `model` field (`deepseek…`, `kimi…`, `minimax…` / `MiniMax…`, `azure/…`, case-insensitive for the prefix). Requests without a model default to **DeepSeek** unless you append `?provider=kimi`, `?provider=minimax`, `?provider=azureopenai`, or `?provider=azureanthropic`.
+For the unified base URL `https://<host>/v1`, the upstream provider is chosen from the JSON `model` field by bare name pattern (`deepseek…`, `kimi…`, `minimax…` / `MiniMax…`, `claude…`, `gpt-…`, case-insensitive). A `cursorproxy/` prefix (or legacy `azure/`) is automatically stripped before forwarding. Requests without a model default to **DeepSeek** unless you append `?provider=kimi`, `?provider=minimax`, `?provider=azureopenai`, or `?provider=azureanthropic`.
 
-`azure/claude*` models (e.g. `azure/claude-sonnet-4-6`) route to the **Azure Anthropic** endpoint. Other `azure/*` models (e.g. `azure/gpt-5.5`) route to the **Azure OpenAI** endpoint. The `azure/` prefix is stripped before forwarding — Azure expects only the bare deployment name.
+`claude*` models (e.g. `claude-sonnet-4-6`) route to the **Azure Anthropic** endpoint. `gpt-*` and `o*` models (e.g. `gpt-5.5`, `o4-mini`) route to the **Azure OpenAI** endpoint. The `cursorproxy/` prefix is stripped before forwarding — Azure expects only the bare deployment name. For backward compatibility, legacy `azure/` prefixed IDs are also accepted.
 
 `GET /v1/models` is handled locally by the proxy and returns an OpenAI-compatible model list from `CURSORPROXY_MODELS`. If `CURSORPROXY_MODELS` is unset or empty, the endpoint returns an empty list. The endpoint follows the same `CURSORPROXY_API_KEY` authentication as chat requests.
 
 Example:
 
 ```bash
-CURSORPROXY_MODELS=deepseek-v4-pro,kimi-k2.6,MiniMax-M2.7,azure/claude-sonnet-4-6,azure/gpt-5.5
+CURSORPROXY_MODELS=deepseek-v4-pro,kimi-k2.6,MiniMax-M2.7,claude-sonnet-4-6,gpt-5.5
 ```
 
 ## Configure Cursor (or any OpenAI-compatible client)
@@ -83,7 +83,7 @@ Use **one** OpenAI-compatible base URL. Cursor sends **`CURSORPROXY_API_KEY`** (
 
 | Mode | Base URL | How provider is chosen |
 |---|---|---|
-| **Unified (recommended)** | `https://<your-host>/v1` | From `model`: `deepseek*`, `kimi*`, `minimax*` / `MiniMax*`, `azure/*` |
+| **Unified (recommended)** | `https://<your-host>/v1` | From `model`: `deepseek*`, `kimi*`, `minimax*` / `MiniMax*`, `claude*`, `gpt-*`, `o*` |
 | **Legacy path override** | `https://<your-host>/deepseek/v1`, `/kimi/v1`, `/minimax/v1`, `/azure-openai/v1`, `/azure-anthropic/v1` | Upstream provider is fixed by the path segment only. **Authentication is unchanged:** if `CURSORPROXY_API_KEY` is set, Cursor must still send it on every request (legacy URLs do **not** skip the proxy key). |
 
 When `CURSORPROXY_API_KEY` is unset (local dev only), no client secret is required for any path, unified or legacy.
@@ -95,8 +95,8 @@ When `CURSORPROXY_API_KEY` is unset (local dev only), no client secret is requir
 | DeepSeek | **`deepseek-v4-pro`**, **`deepseek-v4-flash`** ([official V4 IDs](https://api-docs.deepseek.com/news/news260424)) |
 | Kimi | `kimi-k2.6`, `kimi-k2-thinking` |
 | MiniMax | `MiniMax-M2.7`, `MiniMax-M2.5` |
-|| Azure Foundry (OpenAI) | `azure/gpt-5.5` (any `azure/` prefixed non-Claude model) |
-|| Azure Foundry (Claude) | `azure/claude-sonnet-4-6`, `azure/claude-opus-4-7`, `azure/claude-haiku-4-5` |
+|| Azure Foundry (OpenAI) | `gpt-5.5`, `gpt-5.3-codex`, `o4-mini` (any `gpt-*` or `o*` model) |
+|| Azure Foundry (Claude) | `claude-sonnet-4-6`, `claude-opus-4-7`, `claude-haiku-4-5` |
 
 In Cursor → **Settings → Models → Add Custom Model**:
 

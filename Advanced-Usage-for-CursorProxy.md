@@ -56,7 +56,7 @@ Add the following to your VS Code `settings.json`:
 ### How It Works
 
 1. **OAI Plugin** sends requests to `https://<your-host>/v1` with the model ID and your API key
-2. **cursorProxy** routes the request to the correct upstream provider based on the model prefix (`deepseek-*`, `kimi-*`, `minimax-*`)
+2. **cursorProxy** routes the request to the correct upstream provider based on the model name (`deepseek*`, `kimi*`, `minimax*`, `claude*`, `gpt-*`)
 3. **Reasoning caching** and **vision bridging** work exactly as they do for Cursor — no difference in behavior
 4. The proxy strips provider-specific reasoning fields before returning the response to the OAI plugin
 

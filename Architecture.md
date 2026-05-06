@@ -4,7 +4,7 @@
 
 ### Request / response flow
 
-Single base URL **`/v1`**: each chat request carries a **`model`** (for example `deepseek-v4-pro`). The proxy validates **`CURSORPROXY_API_KEY`**, maps the model prefix to DeepSeek / Kimi / MiniMax, merges cached provider-specific reasoning into assistant messages, **converts images to text descriptions** (for DeepSeek and MiniMax), and calls the upstream with **`DEEPSEEK_API_KEY` / `KIMI_API_KEY` / `MINIMAX_API_KEY`** from the environment (never from Cursor).
+Single base URL **`/v1`**: each chat request carries a **`model`** (for example `claude-sonnet-4-6`). The proxy validates **`CURSORPROXY_API_KEY`**, maps the model name to the correct provider (DeepSeek / Kimi / MiniMax / Azure OpenAI / Azure Anthropic), strips the `cursorproxy/` prefix, merges cached provider-specific reasoning into assistant messages, **converts images to text descriptions** (for DeepSeek and MiniMax), and calls the upstream with **`DEEPSEEK_API_KEY` / `KIMI_API_KEY` / `MINIMAX_API_KEY` / `AZURE_FOUNDRY_API_KEY`** from the environment (never from Cursor).
 
 ```mermaid
 flowchart TB
@@ -75,7 +75,7 @@ flowchart TB
 ## Additional Notes
 
 - Supports both streaming (`text/event-stream`) and non-streaming responses.
-- `GET /v1/models` is served locally from `CURSORPROXY_MODELS` for client model discovery.
+- `GET /v1/models` is served locally from `CURSORPROXY_MODELS`, returning IDs with a `cursorproxy/` prefix for client model discovery.
 - Caches provider-specific reasoning even when the stream ends without an explicit `[DONE]` frame.
 - **Vision descriptions are cached by image hash** in KV (24h TTL) — pasting the same screenshot twice only calls the vision API once.
 - Built on the [Vercel Edge Runtime](https://vercel.com/docs/functions/edge-functions) — no cold-start penalty (Vercel deployment).
