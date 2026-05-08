@@ -107,3 +107,27 @@ In Cursor → **Settings → Models → Add Custom Model**:
 | Model | e.g. **`deepseek-v4-pro`** or `kimi-k2.6` |
 
 **Auth:** Send the proxy secret as `Authorization: Bearer <CURSORPROXY_API_KEY>` (Cursor's default) or as the `x-api-key` header.
+
+---
+
+## Azure OpenAI Plan Mode Limitation
+
+Azure OpenAI models (`gpt-*` and `o*`) use the Azure OpenAI Responses API and Azure AI Foundry content filters. Cursor **Agent Mode** works through this path, but Cursor **Plan Mode** can be blocked by Foundry content filtering before useful output is generated.
+
+The common log signature is:
+
+```text
+AZURE_RESPONSE_INCOMPLETE status: incomplete error: (none) incomplete: content_filter
+AZURE_STREAM_SUMMARY reason: response.incomplete content: 49 refusal: 0
+```
+
+This means Azure accepted the request and returned HTTP 200, but the Azure content filter terminated the response. It is not a proxy authentication, routing, model-strip, tool-schema, or JSON-format error.
+
+Known behavior:
+
+- Azure OpenAI Agent Mode can work normally.
+- Azure OpenAI Plan Mode is unsupported/limited and may fail consistently.
+- Azure Anthropic/Claude models can be used for Cursor Plan Mode.
+- The proxy skips caching incomplete Azure OpenAI response IDs, so blocked Plan Mode responses are not reused through `previous_response_id`.
+
+If you want to experiment anyway, create a custom Azure AI Foundry content filter and attach it to the exact Azure OpenAI deployment. Use the least-blocking harm-category settings allowed by your tenant, set Prompt Shields for jailbreak attacks to annotate-only if permitted, and test in a fresh Cursor Plan Mode conversation. Even with a relaxed policy, Azure can still return `content_filter`.

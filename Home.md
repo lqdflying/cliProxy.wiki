@@ -8,6 +8,9 @@ A lightweight proxy for **DeepSeek**, **Kimi**, **MiniMax**, and **Azure Foundry
 
 **Upgrade note:** The default entry is now **`/v1`** with **model-based upstream routing** and **server-side provider keys**. Cursor should use **`CURSORPROXY_API_KEY`** as the API key field; legacy path prefixes (`/deepseek/v1`, etc.) remain supported.
 
+> [!IMPORTANT]
+> **Azure OpenAI Plan Mode limitation:** Cursor Agent Mode works with Azure OpenAI (`gpt-*` and `o*`) through cursorProxy, but Cursor Plan Mode may be blocked by Azure AI Foundry content filtering. The typical log signature is `AZURE_RESPONSE_INCOMPLETE ... incomplete: content_filter` after Azure returns HTTP 200. Treat Azure OpenAI Plan Mode as unsupported/limited; use Azure Anthropic/Claude models for Plan Mode.
+
 ---
 
 ## Why
