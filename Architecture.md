@@ -42,7 +42,22 @@ flowchart TB
 
 **Turn N+1:** The proxy reads KV and injects stored reasoning into the right assistant slots before calling the provider again. DeepSeek and Kimi use `reasoning_content`; MiniMax requests are sent with `reasoning_split: true` and use `reasoning_details`. If a follow-up arrives while the previous turn is still finishing, the proxy briefly retries cache reads before treating the reasoning as missing.
 
+> [!NOTE]
 > MiniMax can embed thinking as `<think>` tags in `content` by default. The proxy forces split reasoning so thinking is returned as `reasoning_details`, hidden from Cursor, cached, and injected on the next turn. Images in MiniMax chat messages are converted to text descriptions just like DeepSeek.
+
+### Azure-specific bridges
+
+**Azure OpenAI — `previous_response_id` chaining:** Azure OpenAI Responses API supports server-side conversation state. After every successful turn the proxy saves the response ID to KV under `azresp:conv:<hash>`; on the next turn it sends only new input items plus `previous_response_id`, and Azure replays prior reasoning server-side. This avoids resending the full conversation history (and re-paying for reasoning tokens) on every turn.
+
+> [!NOTE]
+> Reasoning bridge re-injection is **skipped** for Azure providers — Azure Anthropic rejects `reasoning_content` ("Extra inputs are not permitted") and Azure OpenAI preserves reasoning server-side via response chaining instead.
+
+**Azure Anthropic — Claude adaptive-thinking cache:** When `thinking: { type: "adaptive" }` is set, Claude returns multi-block content arrays containing `thinking` / `redacted_thinking` blocks. The proxy extracts and caches these blocks under `asst:<hash>` (separate hash function with typed-canonical content normalization, since Cursor mutates message content format between turns) and re-injects them into prior assistant messages on the next turn. Without this, Claude re-reasons from scratch every turn, doubling token cost.
+
+**Format adapters:** Cursor speaks OpenAI Chat Completions everywhere. For Azure providers the proxy:
+- Maps request bodies (`messages` ↔ `input`, `instructions` ↔ `system`, OpenAI tool format ↔ Anthropic tool format, `max_tokens` ↔ `max_output_tokens`).
+- Maps non-streaming responses (Anthropic content blocks → OpenAI `choices[0].message`, Responses `output[]` → OpenAI Chat Completions shape).
+- Maps SSE streams (Anthropic named events / Responses named events → OpenAI `choices[0].delta` chunks, with `[DONE]` injected at termination).
 
 ### TLS / encryption flow
 
@@ -86,10 +101,27 @@ flowchart TB
 ## Files
 
 ```
-api/proxy.js                    Core proxy logic (shared by all deployments)
-api/vision.js                   Image-to-text bridge (MiniMax VL-01 / OpenAI)
+api/proxy.js                    Main handler — auth, routing, sanitizer orchestration,
+                                reasoning + thinking injection, vision bridge,
+                                upstream fetch, non-stream + streaming SSE pipeline
+api/auth.js                     checkProxyAuth, extractProxySecret, jsonErrorResponse
+api/models.js                   Model ID parsing, provider routing, /v1/models discovery
+api/cache.js                    Hashing helpers — conversationHash (raw),
+                                normalizedConversationHash (typed canonical for
+                                Claude thinking), sha256ImageHash, cacheScopeUserId
+api/reasoning.js                Reasoning bridge + Claude thinking injection orchestrator
+api/azure-openai.js             Azure OpenAI Responses API — body sanitizer,
+                                tool format normalizer, response/SSE mappers
+api/azure-anthropic.js          Azure Anthropic Messages API — body sanitizer,
+                                input remap, content-type fix, response/SSE mappers
+api/vision-bridge.js            convertImagesToText — flatten image_url parts,
+                                bounded-concurrency vision calls, KV caching
+api/vision.js                   Upstream vision HTTP call (MiniMax VL-01 / OpenAI)
 api/kv.js                       KV abstraction (Redis / Upstash / EdgeOne Pages KV)
+api/logger.js                   createLogger(tag) factory — single source of truth
+                                for DEBUG gating in extracted modules
 server.js                       Node.js HTTP adapter (Docker / self-hosted)
+                                — only place ioredis is imported
 Dockerfile                      Docker image definition
 .github/workflows/docker.yml    CI — build & push to DockerHub on every commit
 vercel.json                     Vercel path rewrites
@@ -99,8 +131,13 @@ edge-functions/                 EdgeOne Pages edge functions (file-based routing
   deepseek/v1/[[default]].js    Legacy /deepseek/v1/* handler
   kimi/v1/[[default]].js        Legacy /kimi/v1/* handler
   minimax/v1/[[default]].js     Legacy /minimax/v1/* handler
+  azure-openai/v1/[[default]].js     Legacy /azure-openai/v1/* handler
+  azure-anthropic/v1/[[default]].js  Legacy /azure-anthropic/v1/* handler
 package.json                    Package descriptor
 ```
+
+> [!IMPORTANT]
+> Every `api/*.js` file runs on the **Vercel Edge Runtime** and **EdgeOne Pages** edge functions. They must stay edge-safe: no `node:*` imports, no `ioredis`, no Buffer-only APIs. Use `TextEncoder` / `TextDecoder` / `crypto.subtle` / `Request` / `Response`. Only `server.js` (Docker-only) is allowed to import Node-specific modules.
 
 ## License
 

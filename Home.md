@@ -4,7 +4,13 @@ A lightweight proxy for **DeepSeek**, **Kimi**, **MiniMax**, and **Azure Foundry
 
 **Reasoning bridge:** For DeepSeek and Kimi, it **caches `reasoning_content` by conversation position and injects it back into subsequent requests**. For MiniMax, it enables `reasoning_split` and bridges `reasoning_details` the same way.
 
+**Azure Responses chaining:** For Azure OpenAI (`gpt-*` / `o*`), the proxy caches Azure response IDs in KV and chains subsequent turns via `previous_response_id` so Azure replays prior reasoning server-side instead of forcing the proxy to resend the full conversation.
+
+**Claude adaptive-thinking cache:** For Azure Anthropic, the proxy extracts `thinking` / `redacted_thinking` blocks from Claude responses, caches them under a typed-canonical key (`asst:`), and re-injects them into prior assistant messages on the next turn so Claude doesn't re-reason from scratch.
+
 **Vision bridge:** When you paste screenshots into Cursor chat, DeepSeek and MiniMax chat APIs reject inline images. The proxy **automatically converts images to text descriptions** via a vision API (MiniMax VL-01 by default) and injects the descriptions into the message before forwarding. No more "this model does not support vision" errors.
+
+**Format adapters:** Cursor speaks OpenAI Chat Completions everywhere. The proxy translates request bodies and SSE streams to/from Azure OpenAI Responses and Azure Anthropic Messages.
 
 **Upgrade note:** The default entry is now **`/v1`** with **model-based upstream routing** and **server-side provider keys**. Cursor should use **`CURSORPROXY_API_KEY`** as the API key field; legacy path prefixes (`/deepseek/v1`, etc.) remain supported.
 

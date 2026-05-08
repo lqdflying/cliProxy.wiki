@@ -136,7 +136,8 @@ volumes:
   redis_data:
 ```
 
-> **Log control:** Set `DEBUG=true` in `.env` to enable per-request access logs (`[cursorProxy:server]`) and verbose proxy internals (`[cursorProxy:proxy]` START, INJECT, etc.). Leave it commented for production. Log rotation prevents disk exhaustion even with DEBUG on.
+> [!NOTE]
+> **Log control.** Set `DEBUG=true` in `.env` to enable per-request access logs (`[cursorProxy:server]`) and verbose proxy internals (`[cursorProxy:proxy]` START, INJECT_SUMMARY, etc.). Leave it commented for production — `diag()` lines (REQ, RES, AZURE_BODY_SANITIZED, CLAUDE_THINKING_CACHED, …) emit unconditionally and are usually all you need. Log rotation prevents disk exhaustion even with DEBUG on.
 
 #### 1Panel server
 

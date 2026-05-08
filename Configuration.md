@@ -43,7 +43,15 @@
 > [!IMPORTANT]
 > `VISION_API_KEY` is **only required when using OpenAI Vision**. If you use the default `minimax_vl` provider, the proxy automatically reuses your `MINIMAX_API_KEY` — no extra key needed.
 
-> **Note:** If neither `REDIS_URL`, `KV_URL`+`KV_TOKEN`, nor an EdgeOne Pages KV binding are set, the proxy still works but reasoning caching is disabled (multi-turn reasoning will fail on DeepSeek/Kimi and split-reasoning MiniMax).
+> [!WARNING]
+> If **none** of `REDIS_URL`, `KV_URL`+`KV_TOKEN`, or an EdgeOne Pages KV binding are set, the proxy still runs but **all KV-backed features are disabled**:
+>
+> - Multi-turn reasoning will fail on DeepSeek / Kimi / split-reasoning MiniMax (provider returns 400 demanding `reasoning_content`).
+> - Azure OpenAI `previous_response_id` chaining falls back to stateless mode (every turn resends the full conversation; reasoning-token costs go up substantially).
+> - Claude adaptive thinking is regenerated from scratch every turn.
+> - Vision descriptions are recomputed on every paste of the same screenshot.
+>
+> Configure at least one KV backend for any production-like usage.
 
 ---
 
@@ -112,22 +120,24 @@ In Cursor → **Settings → Models → Add Custom Model**:
 
 ## Azure OpenAI Plan Mode Limitation
 
-Azure OpenAI models (`gpt-*` and `o*`) use the Azure OpenAI Responses API and Azure AI Foundry content filters. Cursor **Agent Mode** works through this path, but Cursor **Plan Mode** can be blocked by Foundry content filtering before useful output is generated.
+> [!IMPORTANT]
+> **Azure OpenAI Plan Mode is unsupported / limited.** Azure OpenAI models (`gpt-*` and `o*`) use the Azure OpenAI Responses API behind Azure AI Foundry content filters. Cursor **Agent Mode** works through this path, but Cursor **Plan Mode** is consistently blocked by Foundry content filtering before useful output is generated. This is an Azure decision, not a proxy routing, auth, JSON-shape, or tool-schema bug.
 
-The common log signature is:
+The common log signature when this happens is:
 
 ```text
 AZURE_RESPONSE_INCOMPLETE status: incomplete error: (none) incomplete: content_filter
 AZURE_STREAM_SUMMARY reason: response.incomplete content: 49 refusal: 0
 ```
 
-This means Azure accepted the request and returned HTTP 200, but the Azure content filter terminated the response. It is not a proxy authentication, routing, model-strip, tool-schema, or JSON-format error.
+Azure accepted the request and returned HTTP 200, but the Azure content filter terminated the response.
 
-Known behavior:
+**Known behavior:**
 
-- Azure OpenAI Agent Mode can work normally.
-- Azure OpenAI Plan Mode is unsupported/limited and may fail consistently.
-- Azure Anthropic/Claude models can be used for Cursor Plan Mode.
-- The proxy skips caching incomplete Azure OpenAI response IDs, so blocked Plan Mode responses are not reused through `previous_response_id`.
+- Azure OpenAI **Agent Mode** works normally.
+- Azure OpenAI **Plan Mode** is unsupported/limited and may fail consistently.
+- Azure Anthropic / **Claude** models can be used for Cursor Plan Mode.
+- The proxy skips caching incomplete Azure OpenAI response IDs, so a blocked Plan Mode response is never reused through `previous_response_id` on a subsequent Agent Mode turn.
 
-If you want to experiment anyway, create a custom Azure AI Foundry content filter and attach it to the exact Azure OpenAI deployment. Use the least-blocking harm-category settings allowed by your tenant, set Prompt Shields for jailbreak attacks to annotate-only if permitted, and test in a fresh Cursor Plan Mode conversation. Even with a relaxed policy, Azure can still return `content_filter`.
+> [!CAUTION]
+> If you want to experiment with relaxed content filtering anyway: create a custom Azure AI Foundry content filter, attach it to the specific Azure OpenAI deployment, use the least-blocking harm-category settings your tenant allows, and (if permitted) set Prompt Shields for jailbreak attacks to annotate-only. Test in a fresh Cursor Plan Mode conversation. **Even with a relaxed policy, Azure can still return `content_filter`** — your tenant's hard-coded baseline policy may override deployment-level settings.
