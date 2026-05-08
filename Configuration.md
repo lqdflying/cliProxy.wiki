@@ -118,26 +118,18 @@ In Cursor → **Settings → Models → Add Custom Model**:
 
 ---
 
-## Azure OpenAI Plan Mode Limitation
+## Azure OpenAI Content Filter Diagnostics
 
-> [!IMPORTANT]
-> **Azure OpenAI Plan Mode is unsupported / limited.** Azure OpenAI models (`gpt-*` and `o*`) use the Azure OpenAI Responses API behind Azure AI Foundry content filters. Cursor **Agent Mode** works through this path, but Cursor **Plan Mode** is consistently blocked by Foundry content filtering before useful output is generated. This is an Azure decision, not a proxy routing, auth, JSON-shape, or tool-schema bug.
-
-The common log signature when this happens is:
+If an Azure OpenAI request returns HTTP 200 but ends with no useful content, the Azure AI Foundry content filter likely terminated the response. The proxy logs this as:
 
 ```text
 AZURE_RESPONSE_INCOMPLETE status: incomplete error: (none) incomplete: content_filter
 AZURE_STREAM_SUMMARY reason: response.incomplete content: 49 refusal: 0
 ```
 
-Azure accepted the request and returned HTTP 200, but the Azure content filter terminated the response.
+This is an Azure decision, not a proxy routing, auth, JSON-shape, or tool-schema bug.
 
-**Known behavior:**
+> [!NOTE]
+> The proxy does not cache incomplete Azure OpenAI response IDs, so a content-filter-blocked response is never reused through `previous_response_id` on a later turn.
 
-- Azure OpenAI **Agent Mode** works normally.
-- Azure OpenAI **Plan Mode** is unsupported/limited and may fail consistently.
-- Azure Anthropic / **Claude** models can be used for Cursor Plan Mode.
-- The proxy skips caching incomplete Azure OpenAI response IDs, so a blocked Plan Mode response is never reused through `previous_response_id` on a subsequent Agent Mode turn.
-
-> [!CAUTION]
-> If you want to experiment with relaxed content filtering anyway: create a custom Azure AI Foundry content filter, attach it to the specific Azure OpenAI deployment, use the least-blocking harm-category settings your tenant allows, and (if permitted) set Prompt Shields for jailbreak attacks to annotate-only. Test in a fresh Cursor Plan Mode conversation. **Even with a relaxed policy, Azure can still return `content_filter`** — your tenant's hard-coded baseline policy may override deployment-level settings.
+If you hit this, try a relaxed custom Azure AI Foundry content filter attached to your specific deployment, use the least-blocking harm-category settings your tenant allows, and — if permitted — set Prompt Shields to annotate-only. Tenant-baseline policies can still override deployment-level settings.
