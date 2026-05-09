@@ -16,6 +16,8 @@
 | `AZURE_OPENAI_ENDPOINT` | No | Override Azure OpenAI base URL. Default: `https://{resource}.cognitiveservices.azure.com`. |
 | `AZURE_ANTHROPIC_ENDPOINT` | No | Override Azure Anthropic base URL. Default: `https://{resource}.services.ai.azure.com`. |
 | `AZURE_OPENAI_REASONING_EFFORT` | No | Force `reasoning.effort` for Azure OpenAI reasoning models: `none`, `minimal`, `low`, `medium`, `high`, `xhigh` (model support varies) |
+| `AZURE_OPENAI_GENERAL_ALIAS_TARGET` | Required when clients use the alias | Real Azure OpenAI deployment that the public alias `cursorproxy/gpt-general` resolves to (e.g. `gpt-5.5-mini`). When unset and a client requests `gpt-general`, the proxy returns `503 azure_alias_unconfigured`. |
+| `AZURE_OPENAI_GENERAL_REASONING_EFFORT` | No | Alias-only override of `reasoning.effort` for `cursorproxy/gpt-general`. Precedence: alias env > `AZURE_OPENAI_REASONING_EFFORT` > client value. Same allowed values as `AZURE_OPENAI_REASONING_EFFORT`. |
 | `AZURE_ANTHROPIC_THINKING` | No | Default Claude thinking mode when request omits it: `adaptive` or `disabled` |
 | `AZURE_ANTHROPIC_EFFORT` | No | Default Claude `output_config.effort` when request omits it: `low`, `medium`, `high`, or `max` |
 | `REDIS_URL` | Docker: recommended | Local Redis URL e.g. `redis://redis:6379` — takes priority over Upstash |
@@ -82,8 +84,38 @@ For the unified base URL `https://<host>/v1`, the upstream provider is chosen fr
 Example:
 
 ```bash
-CURSORPROXY_MODELS=deepseek-v4-pro,kimi-k2.6,MiniMax-M2.7,claude-sonnet-4-6,gpt-5.5
+CURSORPROXY_MODELS=deepseek-v4-pro,kimi-k2.6,MiniMax-M2.7,claude-sonnet-4-6,gpt-5.5,gpt-general
 ```
+
+### Azure OpenAI alias `cursorproxy/gpt-general`
+
+`cursorproxy/gpt-general` is a fixed public alias that resolves to a real Azure OpenAI deployment chosen at runtime via `AZURE_OPENAI_GENERAL_ALIAS_TARGET`. Operators can retarget the alias (e.g. `gpt-5.5` → `gpt-5.5-mini`) with a single env-var change instead of asking every Cursor user to update their model setting.
+
+How it works:
+
+1. The client sends `model: "cursorproxy/gpt-general"` (or bare `gpt-general`).
+2. The proxy resolves the alias to whatever `AZURE_OPENAI_GENERAL_ALIAS_TARGET` points at, rewrites `parsedBody.model` to the resolved deployment, and forwards to Azure.
+3. Every response chunk's `model` field is rewritten back to `cursorproxy/gpt-general` so the client sees the alias it asked for. The resolved deployment name never leaks back.
+
+`AZURE_OPENAI_GENERAL_REASONING_EFFORT`, when set, applies **only** to alias requests. Precedence (highest first), all gated on the resolved deployment being a reasoning model (`gpt-5.x`, `o<digit>`):
+
+1. `AZURE_OPENAI_GENERAL_REASONING_EFFORT` — alias-specific.
+2. `AZURE_OPENAI_REASONING_EFFORT` — global Azure OpenAI knob.
+3. Whatever the client sent.
+
+Add `gpt-general` to `CURSORPROXY_MODELS` to expose it via `GET /v1/models`. `CURSORPROXY_MODELS` is **discovery-only** — not an allowlist for routing, so the alias works as long as `AZURE_OPENAI_GENERAL_ALIAS_TARGET` is set, even if it's omitted from `CURSORPROXY_MODELS`.
+
+Diagnostics for verifying the alias path:
+
+```text
+[cursorProxy:proxy] AZURE_ALIAS_RESOLVED  alias: gpt-general  target: <deployment>
+[cursorProxy:azure-openai] REASONING_EFFORT  effort: <value>  source: alias  alias: gpt-general
+```
+
+`source: alias` confirms the alias env won the precedence ladder. If you see `source: global` or `source: client`, the alias env was unset or set to a value outside the allowed list.
+
+> [!NOTE]
+> Cursor decides which tools to attach (e.g. `apply_patch`, `edit_file`) based on the **client-facing** model id, not the resolved deployment. The generic `gpt-general` id may not unlock Cursor's Codex-style `apply_patch` tool even though the underlying deployment supports it. For apply-patch-heavy workflows, use a Cursor-recognized id like `cursorproxy/gpt-5.5` directly. The `APPLY_PATCH_TOOL_SHAPE` log line tells you whether Cursor exposed the tool for any given request.
 
 ## Configure Cursor (or any OpenAI-compatible client)
 
@@ -103,7 +135,7 @@ When `CURSORPROXY_API_KEY` is unset (local dev only), no client secret is requir
 | DeepSeek | **`deepseek-v4-pro`**, **`deepseek-v4-flash`** ([official V4 IDs](https://api-docs.deepseek.com/news/news260424)) |
 | Kimi | `kimi-k2.6`, `kimi-k2-thinking` |
 | MiniMax | `MiniMax-M2.7`, `MiniMax-M2.5` |
-|| Azure Foundry (OpenAI) | `gpt-5.5`, `gpt-5.3-codex`, `o4-mini` (any `gpt-*` or `o*` model) |
+|| Azure Foundry (OpenAI) | `gpt-5.5`, `gpt-5.3-codex`, `o4-mini` (any `gpt-*` or `o*` model), or the alias `gpt-general` |
 || Azure Foundry (Claude) | `claude-sonnet-4-6`, `claude-opus-4-7`, `claude-haiku-4-5` |
 
 In Cursor → **Settings → Models → Add Custom Model**:

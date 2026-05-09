@@ -91,6 +91,7 @@ flowchart TB
 
 - Supports both streaming (`text/event-stream`) and non-streaming responses.
 - `GET /v1/models` is served locally from `CURSORPROXY_MODELS`, returning IDs with a `cursorproxy/` prefix for client model discovery.
+- **Azure OpenAI alias `cursorproxy/gpt-general`** resolves to a real Azure deployment chosen via `AZURE_OPENAI_GENERAL_ALIAS_TARGET` so operators can retarget without touching every Cursor user's settings. The alias is invisible upstream (request body uses the resolved deployment) but preserved in every response chunk's `model` field. `AZURE_OPENAI_GENERAL_REASONING_EFFORT` overrides the global reasoning effort only for alias requests. See [Configuration → Azure OpenAI alias](Configuration#azure-openai-alias-cursorproxygpt-general).
 - Caches provider-specific reasoning even when the stream ends without an explicit `[DONE]` frame.
 - **Vision descriptions are cached by image hash** in KV (24h TTL) — pasting the same screenshot twice only calls the vision API once.
 - Built on the [Vercel Edge Runtime](https://vercel.com/docs/functions/edge-functions) — no cold-start penalty (Vercel deployment).

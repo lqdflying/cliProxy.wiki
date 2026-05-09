@@ -93,7 +93,7 @@ The proxy uses four distinct KV key prefixes (all defined in `api/cache.js`). Mi
 |---|---|---|---|
 | `conv:<sha…>` | Reasoning bridge for DeepSeek / Kimi / MiniMax | `conversationHash()` — raw `JSON.stringify(messages.slice(0, upTo))` | `providerKey + ":" + apiKeyHash` |
 | `asst:<sha…>` | Claude adaptive-thinking cache (Azure Anthropic) | `normalizedConversationHash()` — typed-canonical content (`{t}`, `{i}`, `{u}`, `{r}`) so format mutations between turns don't break the key | `providerKey + ":" + apiKeyHash` |
-| `azresp:conv:<sha…>` | Azure OpenAI `previous_response_id` chaining | `conversationHash()` of the full input array | `providerKey + ":" + AZURE_OPENAI_RESPONSE_CACHE_VERSION + ":" + apiKeyHash` (version tag lets a deploy invalidate orphaned IDs without touching reasoning caches) |
+| `azresp:conv:<sha…>` | Azure OpenAI `previous_response_id` chaining | `conversationHash()` of the full input array | `providerKey + ":" + AZURE_OPENAI_RESPONSE_CACHE_VERSION + ":" + resourceOrEndpoint + ":" + resolvedDeployment + ":" + apiKeyHash`. The resource (`AZURE_OPENAI_ENDPOINT \|\| AZURE_FOUNDRY_RESOURCE`) and the resolved deployment name are both included so retargeting an alias like `gpt-general`, switching deployments mid-conversation, or rotating the Azure resource each yield a fresh cache bucket — no stale `previous_response_id` is ever replayed against a deployment/resource that no longer holds it. The version tag (`v7` as of v2.3.5) lets a deploy invalidate orphaned IDs wholesale without touching reasoning caches. |
 | `img:<sha…>` | Vision-bridge image-description cache | `sha256ImageHash()` over the data URI / URL | (none — image content is identity) |
 
 > [!CAUTION]
@@ -162,9 +162,9 @@ Every log line follows `[cursorProxy:<module>] TITLE arg1 arg2 …`. There is on
 
 | Tag | Source file(s) | Purpose |
 |---|---|---|
-| `[cursorProxy:proxy]` | `api/proxy.js`, plus aggregate summaries from `api/reasoning.js` | Request orchestration: REQ, RES, START, RESOLVED, MODEL_*, UPSTREAM_*, STREAM_*. Azure chaining: PREV_RESP_ID_FOUND/MISS, CACHE_AZ_RESP_ID, INPUT_CHAIN, MESSAGES_TO_INPUT, STREAM_AZ_RESP_ID. |
+| `[cursorProxy:proxy]` | `api/proxy.js`, plus aggregate summaries from `api/reasoning.js` | Request orchestration: REQ, RES, START, RESOLVED, MODEL_*, UPSTREAM_*, STREAM_*. Azure chaining: PREV_RESP_ID_FOUND/MISS, CACHE_AZ_RESP_ID, INPUT_CHAIN, MESSAGES_TO_INPUT, STREAM_AZ_RESP_ID. Azure alias: AZURE_ALIAS_RESOLVED, AZURE_ALIAS_UNCONFIGURED. |
 | `[cursorProxy:reasoning]` | `api/reasoning.js` | Reasoning bridge internals + Claude thinking lookup/miss/inject details. |
-| `[cursorProxy:azure-openai]` | `api/azure-openai.js` | Body sanitization: AZURE_BODY_SANITIZED, REASONING_EFFORT, TOOLS_FIXED, TOOLS_SHAPE, TOOL_CHOICE_SHAPE. |
+| `[cursorProxy:azure-openai]` | `api/azure-openai.js` | Body sanitization: AZURE_BODY_SANITIZED, REASONING_EFFORT (with `source: alias\|global\|client` and `alias: <name>\|(none)` for precedence audit), TOOLS_FIXED, TOOLS_SHAPE, TOOL_CHOICE_SHAPE, APPLY_PATCH_TOOL_SHAPE (fires only when an apply-patch-shaped tool is in the request, broken out by `custom`/`native`/`function` variant). |
 | `[cursorProxy:azure-anthropic]` | `api/azure-anthropic.js` | INPUT_REMAPPED, ANTHROPIC_CONTENT_FIXED, ANTHROPIC_THINKING, ANTHROPIC_EFFORT. |
 | `[cursorProxy:vision]` | `api/vision.js`, `api/vision-bridge.js` | VISION_BATCH, VISION_CONVERTED, VISION_ERROR. |
 | `[cursorProxy:kv]` | `api/kv.js` | KV backend selection + read/write diagnostics. |
