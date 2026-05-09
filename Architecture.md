@@ -52,7 +52,7 @@ flowchart TB
 > [!NOTE]
 > Reasoning bridge re-injection is **skipped** for Azure providers — Azure Anthropic rejects `reasoning_content` ("Extra inputs are not permitted") and Azure OpenAI preserves reasoning server-side via response chaining instead.
 
-**Azure Anthropic — Claude adaptive-thinking cache:** When `thinking: { type: "adaptive" }` is set, Claude returns multi-block content arrays containing `thinking` / `redacted_thinking` blocks. The proxy extracts and caches these blocks under `asst:<hash>` (separate hash function with typed-canonical content normalization, since Cursor mutates message content format between turns) and re-injects them into prior assistant messages on the next turn. Without this, Claude re-reasons from scratch every turn, doubling token cost.
+**Azure Anthropic — Claude adaptive-thinking cache:** When `thinking: { type: "adaptive" }` is set, Claude returns multi-block content arrays containing `thinking` / `redacted_thinking` blocks. The proxy extracts and caches these blocks under `claude_thinking:asst:<hash>` (separate hash function with typed-canonical content normalization, since Cursor mutates message content format between turns) and re-injects them into prior assistant messages on the next turn. Without this, Claude re-reasons from scratch every turn, doubling token cost.
 
 **Format adapters:** Cursor speaks OpenAI Chat Completions everywhere. For Azure providers the proxy:
 - Maps request bodies (`messages` ↔ `input`, `instructions` ↔ `system`, OpenAI tool format ↔ Anthropic tool format, `max_tokens` ↔ `max_output_tokens`).
@@ -93,7 +93,7 @@ flowchart TB
 - `GET /v1/models` is served locally from `CURSORPROXY_MODELS`, returning IDs with a `cursorproxy/` prefix for client model discovery.
 - **Azure OpenAI alias `cursorproxy/gpt-general`** resolves to a real Azure deployment chosen via `AZURE_OPENAI_GENERAL_ALIAS_TARGET` so operators can retarget without touching every Cursor user's settings. The alias is invisible upstream (request body uses the resolved deployment) but preserved in every response chunk's `model` field. `AZURE_OPENAI_GENERAL_REASONING_EFFORT` overrides the global reasoning effort only for alias requests. See [Configuration → Azure OpenAI alias](Configuration#azure-openai-alias-cursorproxygpt-general).
 - Caches provider-specific reasoning even when the stream ends without an explicit `[DONE]` frame.
-- **Vision descriptions are cached by image hash** in KV (24h TTL) — pasting the same screenshot twice only calls the vision API once.
+- **Vision descriptions are cached by image hash** in KV (default TTL: 2 h, controlled by `KV_TTL_SECONDS`) — pasting the same screenshot twice only calls the vision API once.
 - Built on the [Vercel Edge Runtime](https://vercel.com/docs/functions/edge-functions) — no cold-start penalty (Vercel deployment).
 - On **EdgeOne Pages**, edge functions run on 3200+ global edge nodes via EdgeOne's distributed infrastructure, with built-in KV storage at the edge.
 - **Legacy URL prefixes** (`/deepseek/v1`, `/kimi/v1`, `/minimax/v1`) still work if you prefer a fixed provider per base URL; they do **not** bypass `CURSORPROXY_API_KEY` when it is configured.

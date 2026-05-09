@@ -15,7 +15,7 @@ Before deploying, make sure you have:
   - **Azure Foundry**: [ai.azure.com](https://ai.azure.com) → Deploy models → Get API key. Set `AZURE_FOUNDRY_API_KEY` and `AZURE_FOUNDRY_RESOURCE` (your resource name, e.g. `quand-mos8to0k-eastus2`) in your deployment env vars.
 - **Vision API** (required if you want to paste screenshots/images in Cursor chat):
   - **MiniMax VL-01** (default): reuses `MINIMAX_API_KEY` — no extra key needed
-  - **OpenAI Vision**: requires a separate `OPENAI_API_KEY` (set `VISION_API_PROVIDER=openai`)
+  - **OpenAI Vision**: requires a separate `VISION_API_KEY` (set `VISION_API_PROVIDER=openai`)
 
 > [!TIP]
 > The fastest way to get image support is to use **MiniMax VL-01** — it uses the same `MINIMAX_API_KEY` you already have. No extra signup or billing setup required.

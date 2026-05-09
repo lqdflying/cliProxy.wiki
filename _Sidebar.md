@@ -4,3 +4,4 @@
 - [Architecture](Architecture)
 - [Advanced Usage](Advanced-Usage-for-CursorProxy)
 - [Development](Development)
+- [Known Issues](Known-Issues)

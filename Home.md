@@ -6,7 +6,7 @@ A lightweight proxy for **DeepSeek**, **Kimi**, **MiniMax**, and **Azure Foundry
 
 **Azure Responses chaining:** For Azure OpenAI (`gpt-*` / `o*`), the proxy caches Azure response IDs in KV and chains subsequent turns via `previous_response_id` so Azure replays prior reasoning server-side instead of forcing the proxy to resend the full conversation.
 
-**Claude adaptive-thinking cache:** For Azure Anthropic, the proxy extracts `thinking` / `redacted_thinking` blocks from Claude responses, caches them under a typed-canonical key (`asst:`), and re-injects them into prior assistant messages on the next turn so Claude doesn't re-reason from scratch.
+**Claude adaptive-thinking cache:** For Azure Anthropic, the proxy extracts `thinking` / `redacted_thinking` blocks from Claude responses, caches them under a typed-canonical key (`claude_thinking:asst:<hash>`), and re-injects them into prior assistant messages on the next turn so Claude doesn't re-reason from scratch.
 
 **Vision bridge:** When you paste screenshots into Cursor chat, DeepSeek and MiniMax chat APIs reject inline images. The proxy **automatically converts images to text descriptions** via a vision API (MiniMax VL-01 by default) and injects the descriptions into the message before forwarding. No more "this model does not support vision" errors.
 
@@ -68,7 +68,11 @@ Choose one:
 - Supports any OpenAI-compatible vision endpoint via `VISION_API_URL`
 
 > [!NOTE]
-> **Kimi and Azure Anthropic (Claude) are left untouched** — they support vision natively, so images pass through directly without conversion. Azure OpenAI (GPT) also supports vision natively.
+> **Kimi and Azure Anthropic (Claude) are left untouched** — they support vision natively, so images pass through directly without conversion.
+>
+> **Azure OpenAI (`gpt-general` alias)** also supports vision natively and images reach the proxy without issue — the alias name does not match Cursor's `gpt-5.x` validation pattern.
+>
+> **Azure OpenAI (`gpt-5.x` named directly, e.g. `gpt-5.4`, `gpt-5.5`)** is broken for images: Cursor's BYOK validation fires a hardcoded `GET api.openai.com/v1/models` check before sending the request, which returns 401 because `CURSORPROXY_API_KEY` is not a real OpenAI key. The proxy is never reached. Use `gpt-general` for image-bearing requests. See [[Known-Issues]] for details.
 
 ## Why conversation-position hashing?
 

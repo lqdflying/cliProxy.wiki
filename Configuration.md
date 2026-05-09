@@ -115,7 +115,14 @@ Diagnostics for verifying the alias path:
 `source: alias` confirms the alias env won the precedence ladder. If you see `source: global` or `source: client`, the alias env was unset or set to a value outside the allowed list.
 
 > [!NOTE]
-> Cursor decides which tools to attach (e.g. `apply_patch`, `edit_file`) based on the **client-facing** model id, not the resolved deployment. The generic `gpt-general` id may not unlock Cursor's Codex-style `apply_patch` tool even though the underlying deployment supports it. For apply-patch-heavy workflows, use a Cursor-recognized id like `cursorproxy/gpt-5.5` directly. The `APPLY_PATCH_TOOL_SHAPE` log line tells you whether Cursor exposed the tool for any given request.
+> Cursor decides which tools to attach (e.g. `apply_patch`, `edit_file`) based on the **client-facing** model id, not the resolved deployment. The generic `gpt-general` id **does not** unlock Cursor's `apply_patch` tool because `gpt-general` does not match Cursor's internal `gpt-5.x` / `o-series` pattern. The same pattern check also controls Cursor's BYOK vision validation, creating an inverse trade-off:
+>
+> | Model id | `apply_patch` tool | Vision / images |
+> |---|---|---|
+> | `gpt-general` (alias) | ❌ Not sent — alias skips pattern | ✅ Works — alias skips BYOK validation |
+> | `gpt-5.4` (named directly) | ✅ Sent — name matches pattern | ❌ Broken — name triggers BYOK validation → 401 |
+>
+> For `apply_patch`-heavy workflows, use `cursorproxy/gpt-5.4` instead of the alias. Note that `gpt-5.5` named directly no longer routes through custom base URLs (intercepted by Cursor since ~May 2025) — use `gpt-5.4`. See [[Known-Issues]] for full details on both limitations.
 
 ## Configure Cursor (or any OpenAI-compatible client)
 
