@@ -11,7 +11,7 @@
 | `KIMI_API_KEY` | Yes, when routing to Kimi | Upstream Kimi API key. For Azure Foundry Kimi routed through the `kimi` provider, set this to the Azure Foundry key |
 | `MINIMAX_API_KEY` | Yes, when routing to MiniMax | Upstream MiniMax API key |
 | `AZURE_FOUNDRY_API_KEY` | Yes, when routing to Azure Foundry | Upstream Azure Foundry API key (used as `api-key` for OpenAI, `x-api-key` for Anthropic) |
-| `AZURE_FOUNDRY_RESOURCE` | Yes, when routing to Azure Foundry | Azure Foundry resource name (e.g. `cloudops-llm-us2-api`) |
+| `AZURE_FOUNDRY_RESOURCE` | Yes, when routing to Azure Foundry | Azure Foundry resource name (e.g. `your-foundry-resource`) |
 | `AZURE_OPENAI_API_VERSION` | No | Azure OpenAI Responses API version (YYYY-MM-DD format). Default: `2025-04-01-preview`. |
 | `AZURE_OPENAI_ENDPOINT` | No | Override Azure OpenAI base URL. Default: `https://{resource}.cognitiveservices.azure.com`. |
 | `AZURE_ANTHROPIC_ENDPOINT` | No | Override Azure Anthropic base URL. Default: `https://{resource}.services.ai.azure.com`. |
@@ -106,10 +106,11 @@ proxy URL builder is changed; otherwise the upstream URL becomes
 returns `404 Resource not found`. Use the exact Azure deployment name/case, such
 as `Kimi-K2.6`.
 
-This is a no-code workaround for the duplicated `/v1` path. If Azure still rejects
-the request after the URL is correct, check whether your runtime forwards the
-hardcoded Kimi `Host: api.moonshot.ai` header; that part requires a code change to
-fully fix.
+This URL setting avoids the duplicated `/v1` path. The proxy also isolates
+outgoing headers for Azure Foundry Kimi, so EdgeOne/CDN/Cookie headers are not
+forwarded upstream and the `Host` header is the Azure hostname. If you still see
+HTTP `431`, redeploy the header-isolation fix and verify `UPSTREAM_REQUEST_DUMP`
+shows only the minimal upstream headers.
 
 ### Azure OpenAI alias `cursorproxy/gpt-general`
 
