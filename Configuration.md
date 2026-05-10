@@ -8,7 +8,7 @@
 | `CURSORPROXY_MODELS` | No | Comma- or newline-separated **bare model IDs** (no prefix). `GET /v1/models` returns them as `cursorproxy/<id>` for client discovery. Duplicates are removed. |
 | `DEEPSEEK_API_KEY` | Yes, when routing to DeepSeek | Upstream DeepSeek API key (server-side only) |
 | `DEEPSEEK_REASONING_EFFORT` | No | DeepSeek thinking effort. Default: `high`. Also accepts `max`. |
-| `KIMI_API_KEY` | Yes, when routing to Kimi | Upstream Kimi API key |
+| `KIMI_API_KEY` | Yes, when routing to Kimi | Upstream Kimi API key. For Azure Foundry Kimi routed through the `kimi` provider, set this to the Azure Foundry key |
 | `MINIMAX_API_KEY` | Yes, when routing to MiniMax | Upstream MiniMax API key |
 | `AZURE_FOUNDRY_API_KEY` | Yes, when routing to Azure Foundry | Upstream Azure Foundry API key (used as `api-key` for OpenAI, `x-api-key` for Anthropic) |
 | `AZURE_FOUNDRY_RESOURCE` | Yes, when routing to Azure Foundry | Azure Foundry resource name (e.g. `cloudops-llm-us2-api`) |
@@ -25,7 +25,7 @@
 | `KV_TOKEN` | Vercel: **Yes** | Upstash Redis read-write token |
 | `EDGEONE_KV_BINDING` | EdgeOne: no | KV namespace binding variable name in EdgeOne Pages edge functions. Default: `cursorproxy_kv`. |
 | `UPSTREAM_DEEPSEEK` | No | Override DeepSeek upstream base URL. Default: `https://api.deepseek.com`. |
-| `UPSTREAM_KIMI` | No | Override Kimi upstream base URL. Default: `https://api.moonshot.ai`. |
+| `UPSTREAM_KIMI` | No | Override Kimi upstream base URL. Default: `https://api.moonshot.ai`. For current-code Azure Foundry Kimi, set `https://<resource>.services.ai.azure.com/openai` (without trailing `/v1/`) because the proxy appends `/v1/<path>` itself. |
 | `UPSTREAM_MINIMAX` | No | Override MiniMax upstream base URL. Default: `https://api.minimax.io`. |
 | `VISION_API_PROVIDER` | No | Vision backend: `minimax_vl` (uses `MINIMAX_API_KEY`) or `openai` (requires `VISION_API_KEY`). Default: `minimax_vl`. |
 | `VISION_API_URL` | No | Override vision API endpoint. Default: `https://api.minimax.io/v1/coding_plan/vlm`. |
@@ -86,6 +86,30 @@ Example:
 ```bash
 CURSORPROXY_MODELS=deepseek-v4-pro,kimi-k2.6,MiniMax-M2.7,claude-sonnet-4-6,gpt-5.5,gpt-general
 ```
+
+### Azure Foundry Kimi endpoint reminder
+
+Azure Foundry's official Kimi sample shows the OpenAI-compatible base URL as
+`https://<resource>.services.ai.azure.com/openai/v1/`. With the current generic
+Kimi provider code, `UPSTREAM_KIMI` is treated as the base before the proxy adds
+`/v1/chat/completions`, so configure it without the final `/v1/`:
+
+```env
+UPSTREAM_KIMI=https://<resource>.services.ai.azure.com/openai
+KIMI_API_KEY=<your-azure-foundry-key>
+CURSORPROXY_MODELS=Kimi-K2.6
+```
+
+Do **not** set `UPSTREAM_KIMI` to the full official `/openai/v1/` base unless the
+proxy URL builder is changed; otherwise the upstream URL becomes
+`/openai/v1/v1/chat/completions` (or `/openai/v1//v1/chat/completions`) and Azure
+returns `404 Resource not found`. Use the exact Azure deployment name/case, such
+as `Kimi-K2.6`.
+
+This is a no-code workaround for the duplicated `/v1` path. If Azure still rejects
+the request after the URL is correct, check whether your runtime forwards the
+hardcoded Kimi `Host: api.moonshot.ai` header; that part requires a code change to
+fully fix.
 
 ### Azure OpenAI alias `cursorproxy/gpt-general`
 
