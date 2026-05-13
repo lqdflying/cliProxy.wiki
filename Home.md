@@ -1,4 +1,4 @@
-# vscodeProxy
+# vscodeProxy — Multi-Provider Reasoning & Vision Proxy
 
 vscodeProxy is an OpenAI-compatible proxy built for two primary clients:
 
@@ -12,6 +12,18 @@ VS Code plugin ──┐
                  ├──> https://<your-host>/v1 ──> vscodeProxy ──> upstream provider
 Codex CLI ───────┘
 ```
+
+**Reasoning bridge:** For DeepSeek and Kimi, it **caches `reasoning_content` by conversation position and injects it back into subsequent requests**. For MiniMax, it enables `reasoning_split` and bridges `reasoning_details` the same way.
+
+**Azure Responses chaining:** For Azure OpenAI (`gpt-*` / `o*`), the proxy caches Azure response IDs in KV and chains subsequent turns via `previous_response_id` so Azure replays prior reasoning server-side instead of forcing the proxy to resend the full conversation.
+
+**Claude adaptive-thinking cache:** For Azure Anthropic, the proxy extracts `thinking` / `redacted_thinking` blocks from Claude responses, caches them under a typed-canonical key (`claude_thinking:asst:<hash>`), and re-injects them into prior assistant messages on the next turn so Claude doesn't re-reason from scratch.
+
+**Vision bridge:** When you paste screenshots into chat, DeepSeek and MiniMax chat APIs reject inline images. The proxy **automatically converts images to text descriptions** via a vision API (MiniMax VL-01 by default) and injects the descriptions into the message before forwarding. No more "this model does not support vision" errors.
+
+**Format adapters:** Clients speak OpenAI Chat Completions everywhere. The proxy translates request bodies and SSE streams to/from Azure OpenAI Responses and Azure Anthropic Messages.
+
+---
 
 ## Client Surfaces
 
@@ -36,21 +48,73 @@ VSCODEPROXY_MODELS=deepseek-v4-pro,Kimi-K2.6,MiniMax-M2.7,claude-sonnet-4-6,gpt-
 
 The proxy forwards the bare model/deployment name upstream.
 
-## Core Features
+## Why
 
-- **Provider routing:** model name chooses DeepSeek, Kimi, MiniMax, Azure OpenAI, or Azure Anthropic.
-- **Server-side secrets:** clients send only `VSCODEPROXY_API_KEY`; upstream keys stay in deployment env vars.
-- **OpenAI-compatible chat:** VS Code plugins use normal Chat Completions requests and SSE streams.
-- **Azure Responses bridge:** Chat Completions requests for Azure OpenAI are forwarded to Azure Responses and mapped back.
-- **Codex Responses mode:** `/v1/responses` preserves Responses-shaped JSON/SSE for Codex CLI.
-- **Reasoning cache:** KV stores provider reasoning state and Azure response IDs.
-- **Vision bridge:** DeepSeek and MiniMax image inputs can be converted to text descriptions.
+DeepSeek's and Kimi's reasoning models return a `reasoning_content` field alongside `content` in each response. MiniMax can embed thinking in `<think>` tags, but the proxy forces `reasoning_split: true` so MiniMax returns separate `reasoning_details` instead. On the next turn, the provider needs that reasoning passed back inside the assistant message. If you don't, DeepSeek/Kimi can return a 400 error:
 
-## Pages
+```
+{"error": {"message": "The reasoning_content in the thinking mode must be passed back to the API."}}
+```
 
-- [[Client Setup|Client-Setup]]
-- [[Deployment]]
-- [[Configuration]]
-- [[Architecture]]
-- [[Known Issues]]
-- [[Development]]
+Clients strip or ignore provider-specific reasoning fields, so they never send them back. This proxy:
+
+1. **Injects** cached reasoning into assistant messages before forwarding to the provider
+2. **Strips** reasoning fields from responses before returning them to the client
+3. **Caches** provider-specific reasoning keyed by conversation position (SHA256 of all messages *before* the assistant reply)
+
+## Vision Bridge
+
+DeepSeek and MiniMax **chat completion APIs do not accept inline images**. When you paste a screenshot, it is sent as a base64 `image_url` in the message content — these models cannot process it.
+
+The proxy solves this by:
+
+1. **Detecting** `image_url` content blocks in incoming messages
+2. **Calling** a vision API to describe each image (MiniMax VL-01 by default)
+3. **Replacing** the `image_url` with a text description before forwarding to the text model
+
+**Example:**
+
+```
+Before (what the text model received):
+  [text: "What does this show?"]
+  [image_url: data:image/png;base64,...]
+
+After (what it receives now):
+  [text: "What does this show?"]
+  [text: "[Image content: A solid yellow square with no patterns...]"]
+```
+
+> [!IMPORTANT]
+> You **must** configure a vision API backend to use screenshots/images. If no vision backend is configured and you paste an image, the proxy will still run but image descriptions will fail and be replaced with an error placeholder.
+
+Choose one:
+
+**Option A — MiniMax VL-01 (default, recommended):**
+- Uses your existing **`MINIMAX_API_KEY`** — no extra account needed
+- Set `VISION_API_PROVIDER=minimax_vl` (or leave it unset; this is the default)
+- MiniMax Coding Plan key (`sk-cp-*`) works with this endpoint
+
+**Option B — OpenAI Vision:**
+- Requires a separate **`VISION_API_KEY`**
+- Set `VISION_API_PROVIDER=openai` and `VISION_API_KEY=sk-...`
+- Supports any OpenAI-compatible vision endpoint via `VISION_API_URL`
+
+> [!NOTE]
+> **Kimi and Azure Anthropic (Claude) are left untouched** — they support vision natively, so images pass through directly without conversion.
+>
+> **Azure OpenAI (`gpt-general` alias)** also supports vision natively and images reach the proxy without issue — the alias name does not match Cursor's `gpt-5.x` validation pattern.
+
+## Why conversation-position hashing?
+
+Clients may send assistant message `content` as a structured array `[{"type":"text","text":"..."}]` instead of a plain string. A content-hash cache would never match. The conversation prefix (all messages before the assistant reply) is identical on both sides regardless of content format, so position-based hashing is robust.
+
+---
+
+## Wiki Pages
+
+- [[Client Setup|Client-Setup]] — VS Code extension and Codex CLI configuration samples
+- [[Deployment]] — Deploy to Vercel, Docker, EdgeOne Pages, or self-hosted with Nginx
+- [[Configuration]] — Environment variables, API keys, and routing
+- [[Architecture]] — How the proxy works, request flow, and TLS
+- [[Known Issues]] — Cursor-side bugs and limitations
+- [[Development]] — Contributing, adding providers, and code style
