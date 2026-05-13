@@ -82,7 +82,7 @@ The proxy lowercases the model name and matches by prefix:
 | Model pattern | Provider | Examples |
 |---|---|---|
 | `deepseek*` | DeepSeek | `deepseek-v4-pro`, `deepseek-reasoner` |
-| `kimi*` | Kimi | `Kimi-K2.6` |
+| `kimi*` | Kimi | `kimi-k2.6` |
 | `minimax*` | MiniMax | `MiniMax-M2.7` |
 | `claude*` | Azure Anthropic | `claude-sonnet-4-6` |
 | `gpt-*` | Azure OpenAI | `gpt-5.5`, `gpt-5.5-mini` |
@@ -94,7 +94,7 @@ The proxy lowercases the model name and matches by prefix:
 Example:
 
 ```bash
-VSCODEPROXY_MODELS=deepseek-v4-pro,Kimi-K2.6,MiniMax-M2.7,claude-sonnet-4-6,gpt-5.5,gpt-general
+VSCODEPROXY_MODELS=deepseek-v4-pro,kimi-k2.6,MiniMax-M2.7,claude-sonnet-4-6,gpt-5.5,gpt-general
 ```
 
 ### Azure Foundry Kimi endpoint reminder
@@ -107,14 +107,14 @@ Kimi provider code, `UPSTREAM_KIMI` is treated as the base before the proxy adds
 ```env
 UPSTREAM_KIMI=https://<resource>.services.ai.azure.com/openai
 KIMI_API_KEY=<your-azure-foundry-key>
-VSCODEPROXY_MODELS=Kimi-K2.6
+VSCODEPROXY_MODELS=kimi-k2.6
 ```
 
 Do **not** set `UPSTREAM_KIMI` to the full official `/openai/v1/` base unless the
 proxy URL builder is changed; otherwise the upstream URL becomes
 `/openai/v1/v1/chat/completions` (or `/openai/v1//v1/chat/completions`) and Azure
 returns `404 Resource not found`. Use the exact Azure deployment name/case, such
-as `Kimi-K2.6`.
+as `kimi-k2.6`.
 
 This URL setting avoids the duplicated `/v1` path. The proxy also isolates
 outgoing headers for Azure Foundry Kimi, so EdgeOne/CDN/Cookie headers are not
@@ -167,7 +167,7 @@ When `VSCODEPROXY_API_KEY` is unset (local dev only), no client secret is requir
 | Provider | Example `model` values |
 |---|---|
 | DeepSeek | **`deepseek-v4-pro`**, **`deepseek-v4-flash`** ([official V4 IDs](https://api-docs.deepseek.com/news/news260424)) |
-| Kimi | `Kimi-K2.6`, `kimi-k2-thinking` |
+| Kimi | `kimi-k2.6`, `kimi-k2-thinking` |
 | MiniMax | `MiniMax-M2.7`, `MiniMax-M2.5` |
 | Azure Foundry (OpenAI) | `gpt-5.5`, `gpt-5.3-codex`, `o4-mini` (any `gpt-*` or `o<digit>` model), or the alias `gpt-general` |
 | Azure Foundry (Claude) | `claude-sonnet-4-6`, `claude-opus-4-7`, `claude-haiku-4-5` |

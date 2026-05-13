@@ -58,6 +58,57 @@ Add these to your VS Code `settings.json` (the exact keys depend on the extensio
 }
 ```
 
+```jsonc
+// OAI Copilot (settings.json)
+{
+  "oaicopilot.baseUrl": "https://<your-host>/v1",
+  "oaicopilot.models": [
+    {
+      "id": "vscodeproxy/deepseek-v4-pro",
+      "owned_by": "deepseek",
+      "vision": true,
+      "context_length": 1048576,
+      "max_tokens": 65536,
+      "reasoning_effort": "high",
+      "apiMode": "openai"
+    },
+    {
+      "id": "vscodeproxy/kimi-k2.6",
+      "owned_by": "moonshot",
+      "vision": true,
+      "context_length": 262144,
+      "max_tokens": 65536,
+      "apiMode": "openai"
+    },
+    {
+      "id": "vscodeproxy/MiniMax-M2.7",
+      "owned_by": "minimax",
+      "vision": true,
+      "context_length": 196608,
+      "max_tokens": 65536,
+      "apiMode": "openai"
+    },
+    {
+      "id": "vscodeproxy/gpt-general",
+      "owned_by": "openai",
+      "vision": true,
+      "context_length": 1050000,
+      "max_tokens": 128000,
+      "reasoning_effort": "high",
+      "apiMode": "openai"
+    },
+    {
+      "id": "vscodeproxy/claude-sonnet-4-6",
+      "owned_by": "anthropic",
+      "vision": true,
+      "context_length": 200000,
+      "max_tokens": 64000,
+      "apiMode": "openai"
+    }
+  ]
+}
+```
+
 ### Key Points
 
 | Field | Value |
@@ -80,7 +131,7 @@ If the plugin requires manual entry, use bare IDs or `vscodeproxy/` IDs:
 
 ```text
 deepseek-v4-pro
-Kimi-K2.6
+kimi-k2.6
 MiniMax-M2.7
 claude-sonnet-4-6
 gpt-5.5

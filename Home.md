@@ -38,7 +38,7 @@ Codex CLI ───────┘
 Configure bare model names:
 
 ```env
-VSCODEPROXY_MODELS=deepseek-v4-pro,Kimi-K2.6,MiniMax-M2.7,claude-sonnet-4-6,gpt-5.5,gpt-general
+VSCODEPROXY_MODELS=deepseek-v4-pro,kimi-k2.6,MiniMax-M2.7,claude-sonnet-4-6,gpt-5.5,gpt-general
 ```
 
 `GET /v1/models` advertises:
