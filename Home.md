@@ -1,22 +1,25 @@
 # vscodeProxy
 
-vscodeProxy is an OpenAI-compatible proxy for **VS Code OAI/Copilot-compatible plugins**. It lets editor plugins call one `/v1` API endpoint while the proxy routes requests to DeepSeek, Kimi, MiniMax, Azure OpenAI, or Azure Anthropic using server-side provider keys.
+vscodeProxy is an OpenAI-compatible proxy built for two primary clients:
 
-The main target is:
+1. **VS Code OAI / OpenAI-compatible plugins** — editor extensions that speak OpenAI Chat Completions
+2. **Codex CLI** — command-line coding agent that uses the Responses wire format
+
+Both clients point at the same `/v1` base URL. The proxy routes requests to DeepSeek, Kimi, MiniMax, Azure OpenAI, or Azure Anthropic using server-side provider keys.
 
 ```text
-VS Code OAI plugin -> https://<your-host>/v1 -> vscodeProxy -> upstream model provider
+VS Code plugin ──┐
+                 ├──> https://<your-host>/v1 ──> vscodeProxy ──> upstream provider
+Codex CLI ───────┘
 ```
-
-Codex CLI is also supported through `/v1/responses` for Azure OpenAI-backed GPT/o-series models.
 
 ## Client Surfaces
 
-| Client | Public endpoint | Notes |
-|---|---|---|
-| VS Code OAI / OpenAI-compatible plugins | `/v1/chat/completions` | Primary compatibility path |
-| Codex CLI | `/v1/responses` | Azure OpenAI only |
-| All clients | `/v1/models` | Model discovery from `VSCODEPROXY_MODELS` |
+| Client | Endpoint | Wire Format | Providers |
+|---|---|---|---|
+| VS Code OAI plugins | `/v1/chat/completions` | Chat Completions | All |
+| Codex CLI | `/v1/responses` | Responses | Azure OpenAI |
+| Both | `/v1/models` | Model list | All configured |
 
 ## Model IDs
 
@@ -45,9 +48,9 @@ The proxy forwards the bare model/deployment name upstream.
 
 ## Pages
 
+- [[Client Setup|Client-Setup]]
 - [[Deployment]]
 - [[Configuration]]
 - [[Architecture]]
-- [[Advanced Usage|Advanced-Usage]]
 - [[Known Issues]]
 - [[Development]]
