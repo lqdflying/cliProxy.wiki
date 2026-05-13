@@ -1,24 +1,8 @@
 # Configuration
 
-## Required Client Settings
+For client-side setup (VS Code extensions, Codex CLI), see [[Client Setup|Client-Setup]].
 
-For VS Code OAI/OpenAI-compatible plugins:
-
-| Field | Value |
-|---|---|
-| Base URL | `https://<your-host>/v1` |
-| API key | value of `VSCODEPROXY_API_KEY` |
-| Endpoint/API type | OpenAI Chat Completions |
-| Model | bare model ID or `vscodeproxy/<model>` |
-
-Example models:
-
-```text
-deepseek-v4-pro
-vscodeproxy/deepseek-v4-pro
-gpt-general
-vscodeproxy/gpt-5.5
-```
+This page covers server-side environment variables.
 
 ## Core Environment Variables
 
@@ -34,23 +18,44 @@ If `VSCODEPROXY_API_KEY` is unset, requests are anonymous and cache scope is sha
 
 | Provider | Variables |
 |---|---|
-| DeepSeek | `DEEPSEEK_API_KEY`, optional `UPSTREAM_DEEPSEEK` |
+| DeepSeek | `DEEPSEEK_API_KEY`, optional `UPSTREAM_DEEPSEEK`, `DEEPSEEK_REASONING_EFFORT` |
 | Kimi | `KIMI_API_KEY`, optional `UPSTREAM_KIMI` |
 | MiniMax | `MINIMAX_API_KEY`, optional `UPSTREAM_MINIMAX` |
 | Azure OpenAI | `AZURE_FOUNDRY_API_KEY`, `AZURE_FOUNDRY_RESOURCE`, optional `AZURE_OPENAI_ENDPOINT`, `AZURE_OPENAI_API_VERSION` |
-| Azure Anthropic | `AZURE_FOUNDRY_API_KEY`, `AZURE_FOUNDRY_RESOURCE`, optional `AZURE_ANTHROPIC_ENDPOINT` |
+| Azure Anthropic | `AZURE_FOUNDRY_API_KEY`, `AZURE_FOUNDRY_RESOURCE`, optional `AZURE_ANTHROPIC_ENDPOINT`, `AZURE_ANTHROPIC_THINKING`, `AZURE_ANTHROPIC_EFFORT` |
+
+### DeepSeek Reasoning
+
+```env
+DEEPSEEK_REASONING_EFFORT=high
+```
+
+Default is `high`. Set `max` for full reasoning output.
+
+### Azure Anthropic Thinking
+
+```env
+AZURE_ANTHROPIC_THINKING=adaptive
+AZURE_ANTHROPIC_EFFORT=medium
+```
+
+`AZURE_ANTHROPIC_THINKING` can be `adaptive` or `disabled`. `AZURE_ANTHROPIC_EFFORT` can be `low`, `medium`, `high`, or `max`.
 
 ## Model Routing
 
-| Model name | Provider |
-|---|---|
-| `deepseek-*` | DeepSeek |
-| `kimi-*` | Kimi |
-| `minimax-*` / `MiniMax-*` | MiniMax |
-| `claude-*` | Azure Anthropic |
-| `gpt-*`, `o*`, `gpt-general` | Azure OpenAI |
+The proxy lowercases the model name and matches by prefix:
 
-`vscodeproxy/` is stripped before forwarding upstream. Azure deployment names must match the real Azure deployment casing.
+| Model pattern | Provider | Examples |
+|---|---|---|
+| `deepseek*` | DeepSeek | `deepseek-v4-pro`, `deepseek-reasoner` |
+| `kimi*` | Kimi | `Kimi-K2.6` |
+| `minimax*` | MiniMax | `MiniMax-M2.7` |
+| `claude*` | Azure Anthropic | `claude-sonnet-4-6` |
+| `gpt-*` | Azure OpenAI | `gpt-5.5`, `gpt-5.5-mini` |
+| `o` + digit | Azure OpenAI | `o3`, `o4-mini` |
+| Azure aliases | Azure OpenAI | `gpt-general` |
+
+`vscodeproxy/` prefix is stripped before routing. Matching is case-insensitive. Azure deployment names must match the real Azure deployment casing after routing.
 
 ## Azure OpenAI Alias
 

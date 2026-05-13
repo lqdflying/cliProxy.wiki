@@ -2,7 +2,12 @@
 
 ## Project Intent
 
-vscodeProxy is built for VS Code OAI/OpenAI-compatible plugins first. Keep `/v1/chat/completions` stable for editor clients. Codex CLI `/v1/responses` support is secondary and currently Azure OpenAI-only.
+vscodeProxy serves two primary clients:
+
+- **VS Code OAI / OpenAI-compatible plugins** via `/v1/chat/completions` (Chat Completions wire format, all providers).
+- **Codex CLI** via `/v1/responses` (Responses wire format, Azure OpenAI only).
+
+Keep both paths stable. See [[Client Setup|Client-Setup]] for end-user configuration.
 
 ## Naming Rules
 

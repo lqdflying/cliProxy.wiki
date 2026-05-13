@@ -63,15 +63,14 @@ EDGEONE_KV_BINDING=<binding-name>
 
 ## Client Test
 
-After deployment:
+After deployment, verify the proxy is running:
 
 ```bash
 curl https://<host>/v1/models \
   -H "Authorization: Bearer <VSCODEPROXY_API_KEY>"
 ```
 
-Then configure the VS Code OAI plugin with:
+Then configure your client. See [[Client Setup|Client-Setup]] for full details:
 
-- base URL: `https://<host>/v1`
-- API key: `VSCODEPROXY_API_KEY`
-- model: `deepseek-v4-pro` or `vscodeproxy/deepseek-v4-pro`
+- **VS Code OAI plugins:** base URL `https://<host>/v1`, API key `VSCODEPROXY_API_KEY`, model `deepseek-v4-pro`
+- **Codex CLI:** add a `[model_providers.vscodeProxy]` section to `~/.codex/config.toml` with `wire_api = "responses"` and model `gpt-5.5`

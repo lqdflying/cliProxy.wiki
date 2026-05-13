@@ -13,7 +13,7 @@ Each configured model is advertised as:
 - bare model ID
 - `vscodeproxy/<model>`
 
-Use either form in VS Code. Bare IDs are usually cleaner.
+Use either form in VS Code or Codex CLI. Bare IDs are usually cleaner.
 
 ## KV Disabled
 
