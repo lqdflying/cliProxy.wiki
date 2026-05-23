@@ -36,13 +36,45 @@ env_key = "CLIPROXY_API_KEY"
 wire_api = "responses"
 ```
 
+`model = "gpt-5.5"` is the **default active model** Codex uses when you start a session. It is not the full model list. cliProxy can expose many models through `CLIPROXY_MODELS`, but Codex selects one model per session or command.
+
 Then export the proxy key:
 
 ```bash
 export CLIPROXY_API_KEY="<your-proxy-key>"
 ```
 
-Codex can use any configured model through `/v1/responses`:
+Codex can use any configured model through `/v1/responses`. To switch models without editing the provider block, pass `-m`:
+
+```bash
+codex -m deepseek-v4-pro
+codex -m claude-sonnet-4-6
+codex -m cliproxy/kimi-k2.6
+```
+
+For named presets, define profiles that point at the same provider:
+
+```toml
+[profiles.gpt]
+model_provider = "cliProxy"
+model = "gpt-5.5"
+
+[profiles.deepseek]
+model_provider = "cliProxy"
+model = "deepseek-v4-pro"
+
+[profiles.claude]
+model_provider = "cliProxy"
+model = "claude-sonnet-4-6"
+```
+
+Run a profile with:
+
+```bash
+codex -p deepseek
+```
+
+Provider behavior:
 
 | Provider | Behavior |
 |---|---|

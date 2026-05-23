@@ -622,4 +622,4 @@ curl https://<host>/v1/models \
 Then configure your client. See [[Client Setup|Client-Setup]] for full details:
 
 - **Copilot CLI / Chat clients:** base URL `https://<host>/v1`, API key `CLIPROXY_API_KEY`, model `deepseek-v4-pro`
-- **Codex CLI:** set top-level `model_provider = "cliProxy"` and `model = "gpt-5.5"`, then add `[model_providers.cliProxy]` with `wire_api = "responses"`
+- **Codex CLI:** set top-level `model_provider = "cliProxy"` and one default `model`, then add `[model_providers.cliProxy]` with `wire_api = "responses"`. Switch models with `codex -m <model>` or Codex profiles.
