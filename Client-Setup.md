@@ -98,13 +98,66 @@ curl https://<your-host>/v1/responses \
 
 ## Copilot CLI / Chat Clients
 
-Use the same base URL and call Chat Completions:
+Use the same base URL and call Chat Completions. The selected model is client-side, just like Codex: cliProxy may advertise many models through `CLIPROXY_MODELS`, but each request still carries one `model`.
 
 ```text
 Base URL: https://<your-host>/v1
 Endpoint: /chat/completions
 API key: CLIPROXY_API_KEY
+Model: deepseek-v4-pro
 ```
+
+### GitHub Copilot CLI
+
+For GitHub Copilot CLI custom-provider mode, point the OpenAI-compatible provider at cliProxy:
+
+```bash
+export COPILOT_PROVIDER_TYPE=openai
+export COPILOT_PROVIDER_BASE_URL="https://<your-host>/v1"
+export COPILOT_PROVIDER_API_KEY="<CLIPROXY_API_KEY>"
+export COPILOT_MODEL="deepseek-v4-pro"
+```
+
+Run with the configured default:
+
+```bash
+copilot
+```
+
+Override the model per command:
+
+```bash
+copilot --model claude-sonnet-4-6
+copilot -p "Explain this repository" --model gpt-5.5
+```
+
+To persist a GitHub Copilot CLI model selection, set the `model` key in `~/.copilot/settings.json`:
+
+```json
+{
+  "model": "deepseek-v4-pro"
+}
+```
+
+GitHub Copilot CLI custom-provider models must support streaming and tool/function calling. Use models exposed by `CLIPROXY_MODELS`, for example `deepseek-v4-pro`, `claude-sonnet-4-6`, `gpt-5.5`, or their `cliproxy/<model>` aliases.
+
+References:
+
+- [GitHub Copilot CLI: using your own model provider](https://docs.github.com/en/copilot/concepts/agents/copilot-cli/about-copilot-cli#using-your-own-model-provider)
+- [GitHub Copilot CLI: choosing a model](https://docs.github.com/en/copilot/reference/copilot-cli-reference/cli-programmatic-reference#choosing-a-model)
+
+### Other OpenAI-Compatible Chat Clients
+
+For clients with manual provider settings, use:
+
+| Field | Value |
+|---|---|
+| Provider type | OpenAI-compatible / OpenAI Chat Completions |
+| Base URL | `https://<your-host>/v1` |
+| API key | `CLIPROXY_API_KEY` |
+| Model | Any ID from `GET /v1/models`, for example `deepseek-v4-pro` |
+
+If the client has a model picker, it should call `GET /v1/models`. If it does not, enter the model manually.
 
 Smoke test:
 
