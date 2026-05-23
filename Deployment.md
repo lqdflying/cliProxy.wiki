@@ -63,8 +63,11 @@ The proxy runs as a **Vercel Edge Function** — zero cold starts, global distri
 
 1. Fork or clone this repo.
 2. Go to **[vercel.com/new](https://vercel.com/new)** and import the repository.
-3. In the **Environment Variables** section, add the variables from the [[Configuration]] page.
-4. Click **Deploy**.
+3. In **Build and Development Settings**, set **Framework Preset** to **Other**.
+4. In the **Environment Variables** section, add the variables from the [[Configuration]] page.
+5. Click **Deploy**.
+
+`server.js` is only for Docker/local Node. Vercel should serve `api/proxy.js` through the checked-in rewrites.
 
 #### Minimum DeepSeek example
 
