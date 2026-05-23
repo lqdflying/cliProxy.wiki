@@ -118,6 +118,8 @@ export COPILOT_PROVIDER_API_KEY="<CLIPROXY_API_KEY>"
 export COPILOT_MODEL="deepseek-v4-pro"
 ```
 
+`COPILOT_MODEL="deepseek-v4-pro"` is the recommended form. The namespaced alias `COPILOT_MODEL="cliproxy/deepseek-v4-pro"` also works because cliProxy strips the `cliproxy/` prefix before routing, but the bare model ID is simpler for Copilot CLI configs.
+
 Run with the configured default:
 
 ```bash
@@ -139,7 +141,7 @@ To persist a GitHub Copilot CLI model selection, set the `model` key in `~/.copi
 }
 ```
 
-GitHub Copilot CLI custom-provider models must support streaming and tool/function calling. Use models exposed by `CLIPROXY_MODELS`, for example `deepseek-v4-pro`, `claude-sonnet-4-6`, `gpt-5.5`, or their `cliproxy/<model>` aliases.
+GitHub Copilot CLI custom-provider models must support streaming and tool/function calling. Use models exposed by `CLIPROXY_MODELS`, for example `deepseek-v4-pro`, `claude-sonnet-4-6`, `gpt-5.5`, or their optional `cliproxy/<model>` aliases.
 
 References:
 
