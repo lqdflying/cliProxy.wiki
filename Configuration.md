@@ -50,7 +50,7 @@ Use these for endpoint overrides, model tuning, vision behavior, runtime limits,
 | `KV_TTL_SECONDS` | Optional | Default TTL (seconds) for cached reasoning + vision results. Default: `7200`. |
 | `KV_RETRY_DELAYS_MS` | Optional | Comma-separated retry waits (ms) when fetching cached reasoning on the next turn. Total = sum. Default: `40,120,240,400`. Tune up if your KV has cold-start latency. |
 | `UPSTREAM_CONNECT_TIMEOUT_MS` | Optional | Connect-phase fetch timeout (ms) for upstream providers. Default: `15000`. Cleared once headers arrive — does **not** abort streaming bodies. Set to `0` to disable. Applies on both Vercel and Docker. |
-| `STREAM_TIMEOUT_SECONDS` | Optional | Wall-clock cap on a streaming response. Default: `280` (Vercel) / `0` (Docker). `0` disables. |
+| `STREAM_TIMEOUT_SECONDS` | Optional | Wall-clock cap on a streaming response. Default: `280` (Vercel) / `110` (EdgeOne Cloud Functions) / `0` (Docker). `0` disables; avoid disabling on EdgeOne unless the platform limit is raised. |
 | `PRESTREAM_BUDGET_MS` | Vercel only | If reasoning-injection + vision conversion take longer than this, return a clean `504 prestream_timeout` instead of being killed by the platform at ~25 s. Default: `22000`. Ignored on Docker. |
 | `TRUST_PROXY` | Docker optional | Default `false`. Set `true` only behind a reverse proxy you control so `X-Forwarded-Proto` / `X-Forwarded-Host` are honored. |
 | `MAX_BODY_BYTES` | Docker optional | Request body size cap in bytes. Default: `26214400` (25 MiB). Oversized requests return `413 payload_too_large`. |
