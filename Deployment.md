@@ -4,10 +4,10 @@
 
 Before deploying, make sure you have:
 
-- A **[Vercel](https://vercel.com)** account (free tier is fine) — for Option A
-- An **[Upstash](https://upstash.com)** account for Redis KV storage (free tier is fine) — required for Vercel, optional for Docker (local Redis is faster)
+- A **[Vercel](https://vercel.com)** account — for Option A
+- An **[Upstash](https://upstash.com)** account for Redis KV storage — recommended for Vercel stateful features, optional for Docker (local Redis is faster)
 - A **[Tencent Cloud EdgeOne](https://edgeone.ai)** account — for Option C (EdgeOne Pages + built-in KV)
-- A **proxy API key** you generate yourself (`VSCODEPROXY_API_KEY`) — clients send this on every request; it is not an upstream provider key. Generate a random secret (see below) and set the same value in your deployment env and in your client's API key field.
+- A **proxy API key** you generate yourself (`CLIPROXY_API_KEY`) — clients send this on every request; it is not an upstream provider key. Generate a random secret (see below) and set the same value in your deployment env and in your client's API key field.
 - **Upstream API keys** stored only on the server:
   - **DeepSeek**: [platform.deepseek.com](https://platform.deepseek.com) → API Keys → `DEEPSEEK_API_KEY`
   - **Kimi**: [platform.moonshot.ai](https://platform.moonshot.ai) → [API Keys](https://platform.moonshot.ai/console/api-keys) → `KIMI_API_KEY` (set `UPSTREAM_KIMI=https://api.moonshot.cn` if your account uses the China API endpoint)
@@ -22,15 +22,15 @@ Before deploying, make sure you have:
 
 ---
 
-## Step 1: Set Up Redis
+## Step 1: Set Up KV / Redis
 
-The proxy uses Redis to cache provider-specific reasoning between conversation turns.
+The proxy uses KV / Redis to cache provider-specific reasoning and bridged Responses state between conversation turns.
 
-### Option A (Vercel) — Upstash (required)
+### Option A (Vercel) — Upstash (recommended)
 
-1. Go to **[upstash.com](https://upstash.com)** and sign up for a free account.
+1. Go to **[upstash.com](https://upstash.com)** and sign up or log in.
 2. In the Upstash Console, click **Create Database**.
-3. Choose a name (e.g. `vscodeproxy`), select a region close to your Vercel deployment, and click **Create**.
+3. Choose a name (e.g. `cliproxy`), select a region close to your Vercel deployment, and click **Create**.
 4. On the database detail page, scroll to **REST API** and copy:
    - **REST URL** → this is your `KV_URL`
    - **Token** (the read-write token) → this is your `KV_TOKEN`
@@ -43,9 +43,9 @@ No external account needed. Add a Redis container to your compose stack and set 
 
 EdgeOne Pages KV provides managed key-value storage at the edge with no external accounts required.
 
-1. In the [EdgeOne console](https://console.cloud.tencent.com/edgeone/kv), enable KV storage (may require allowlist request).
-2. Create a namespace (e.g. `vscodeproxy`).
-3. Data is persisted at edge nodes globally with eventual consistency (60s sync). 1 GB free per account.
+1. In the [EdgeOne console](https://console.cloud.tencent.com/edgeone/kv), enable KV storage. If the console requires activation or allowlisting, complete that first.
+2. Create a namespace (e.g. `cliproxy`).
+3. Data is persisted at edge nodes globally with eventual consistency. Check the console for the current quota and billing limits.
 
 ---
 
@@ -57,7 +57,7 @@ The proxy runs as a **Vercel Edge Function** — zero cold starts, global distri
 
 #### One-click deploy
 
-[![Deploy with Vercel](https://vercel.com/button)](https://vercel.com/new/clone?repository-url=https://github.com/lqdflying/vscodeProxy)
+[![Deploy with Vercel](https://vercel.com/button)](https://vercel.com/new/clone?repository-url=https://github.com/lqdflying/cliProxy)
 
 #### Manual deploy
 
@@ -69,16 +69,16 @@ The proxy runs as a **Vercel Edge Function** — zero cold starts, global distri
 #### Minimum DeepSeek example
 
 ```env
-VSCODEPROXY_API_KEY=<random-secret>
-VSCODEPROXY_MODELS=deepseek-v4-pro
+CLIPROXY_API_KEY=<random-secret>
+CLIPROXY_MODELS=deepseek-v4-pro
 DEEPSEEK_API_KEY=<deepseek-key>
 ```
 
 #### Minimum Azure OpenAI example
 
 ```env
-VSCODEPROXY_API_KEY=<random-secret>
-VSCODEPROXY_MODELS=gpt-5.5,gpt-general
+CLIPROXY_API_KEY=<random-secret>
+CLIPROXY_MODELS=gpt-5.5,gpt-general
 AZURE_FOUNDRY_API_KEY=<azure-key>
 AZURE_FOUNDRY_RESOURCE=<resource-name>
 AZURE_OPENAI_GENERAL_ALIAS_TARGET=<real-deployment>
@@ -95,12 +95,13 @@ KV_TOKEN=<upstash-rest-token>
 
 A Node.js HTTP server wraps the same proxy logic for self-hosted deployments. The same `api/proxy.js` is used — only the runtime adapter differs.
 
-Since only the `latest` tag is published, always force-pull to get the newest image.
+Build the local image from this checkout, then run it with your `.env` file.
 
 Create a **`.env`** file with your secrets and Redis/KV settings, then:
 
 ```bash
-docker run -d --pull always -p 127.0.0.1:3000:3000 --env-file .env lqdflying/vscodeproxy:latest
+docker build -t cliproxy:latest .
+docker run -d -p 127.0.0.1:3000:3000 --env-file .env cliproxy:latest
 ```
 
 Do **not** commit `.env`; keep keys only on the server or in your secrets manager.
@@ -111,7 +112,7 @@ A ready-to-use `docker-compose.yml` is included in the repo. Create `.env` with 
 
 ```bash
 # Create .env with your API keys, then:
-docker compose up -d
+docker compose up -d --build
 ```
 
 The compose file includes:
@@ -122,9 +123,9 @@ The compose file includes:
 
 ```yaml
 services:
-  vscodeproxy:
-    image: lqdflying/vscodeproxy:latest
-    pull_policy: always
+  cliproxy:
+    image: cliproxy:latest
+    build: .
     restart: unless-stopped
     ports:
       - "127.0.0.1:3000:3000"
@@ -161,7 +162,7 @@ volumes:
 ```
 
 > [!NOTE]
-> **Log control.** Set `DEBUG=true` in `.env` to enable per-request access logs (`[vscodeProxy:server]`) and verbose proxy internals (`[vscodeProxy:proxy]` START, INJECT_SUMMARY, etc.). Leave it unset for production — `diag()` lines (REQ, RES, AZURE_BODY_SANITIZED, CLAUDE_THINKING_CACHED, ...) emit unconditionally and are usually all you need. Log rotation prevents disk exhaustion even with DEBUG on.
+> **Log control.** Set `DEBUG=true` in `.env` to enable per-request access logs (`[cliProxy:server]`) and verbose proxy internals (`[cliProxy:proxy]` START, INJECT_SUMMARY, etc.). Leave it unset for production — `diag()` lines (REQ, RES, AZURE_BODY_SANITIZED, CLAUDE_THINKING_CACHED, ...) emit unconditionally and are usually all you need. Log rotation prevents disk exhaustion even with DEBUG on.
 
 #### 1Panel server
 
@@ -169,9 +170,9 @@ volumes:
 
 ```yaml
 services:
-  vscodeproxy:
-    image: lqdflying/vscodeproxy:latest
-    pull_policy: always
+  cliproxy:
+    image: cliproxy:latest
+    build: .
     restart: unless-stopped
     ports:
       - "127.0.0.1:3000:3000"
@@ -241,7 +242,7 @@ docker compose up -d --remove-orphans
 docker compose exec redis-exporter wget -qO- http://localhost:9121/metrics | grep redis_uptime_in_seconds
 ```
 
-Then in **1Panel -> Website -> Reverse Proxy**, set the upstream to `http://vscodeproxy:3000` (container name) or `http://127.0.0.1:3000`. Enable **streaming** / disable buffering in the proxy settings so SSE responses are not buffered.
+Then in **1Panel -> Website -> Reverse Proxy**, set the upstream to `http://cliproxy:3000` (container name) or `http://127.0.0.1:3000`. Enable **streaming** / disable buffering in the proxy settings so SSE responses are not buffered.
 
 #### Redis Monitoring (Prometheus + Grafana)
 
@@ -300,7 +301,7 @@ Grafana is a dynamic app that continuously writes to its own directory (sqlite, 
 > [!NOTE]
 > - `redis-exporter` uses `expose` not `ports` — Prometheus reaches it via `1panel-network`, host cannot access `:9121` directly (correct by design)
 > - Always edit `prometheus.yml` via 1Panel UI editor, never via shell append
-> - `pull_policy: always` on vscodeproxy — pulls latest image on every `docker compose up`
+> - `build: .` on cliproxy — builds the local checkout when using `docker compose up --build`
 
 #### Custom Redis Commands Stat Panel
 
@@ -342,7 +343,7 @@ Transformations tab -> Add transformation -> **Rename fields by regex**:
 
 #### Loki Log Integration
 
-Loki aggregates Docker container logs and makes them queryable in Grafana. This is the recommended way to inspect vscodeProxy logs in production.
+Loki aggregates Docker container logs and makes them queryable in Grafana. This is the recommended way to inspect cliProxy logs in production.
 
 ##### Install Loki Docker Driver
 
@@ -393,13 +394,13 @@ limits_config:
 
 ##### Updated docker-compose.yml (1Panel + Loki)
 
-Add the `loki` service and switch `vscodeproxy` to the Loki logging driver:
+Add the `loki` service and switch `cliproxy` to the Loki logging driver:
 
 ```yaml
 services:
-  vscodeproxy:
-    image: lqdflying/vscodeproxy:latest
-    pull_policy: always
+  cliproxy:
+    image: cliproxy:latest
+    build: .
     restart: unless-stopped
     ports:
       - "127.0.0.1:3000:3000"
@@ -414,7 +415,7 @@ services:
       driver: loki
       options:
         loki-url: "http://127.0.0.1:3100/loki/api/v1/push"
-        loki-external-labels: "container=vscodeproxy"
+        loki-external-labels: "container=cliproxy"
         max-size: "10m"
         max-file: "3"
 
@@ -482,7 +483,7 @@ volumes:
 Start and verify Loki is ready:
 
 ```bash
-docker compose up -d
+docker compose up -d --build
 
 # Wait ~20s for Loki startup
 sleep 20 && curl http://127.0.0.1:3100/ready
@@ -503,7 +504,7 @@ sleep 20 && curl http://127.0.0.1:3100/ready
 4. Query:
 
 ```logql
-{container="vscodeproxy"}
+{container="cliproxy"}
 ```
 
 5. Panel settings:
@@ -514,19 +515,19 @@ sleep 20 && curl http://127.0.0.1:3100/ready
 > [!TIP]
 > Filter by time range in the top-right date picker to narrow down logs. To view raw log lines with their metadata, toggle **Table** view in the panel.
 
-The Docker image is automatically built and pushed to [hub.docker.com/r/lqdflying/vscodeproxy](https://hub.docker.com/r/lqdflying/vscodeproxy) on every commit via GitHub Actions (`linux/amd64` + `linux/arm64`).
+The checked-in Dockerfile builds a local `cliproxy:latest` image. If you publish your own registry image, replace `image: cliproxy:latest` in the examples with that registry tag.
 
 ### Option C — EdgeOne Pages
 
-EdgeOne Pages runs edge functions on 3200+ global nodes with built-in KV storage — no Dockerfile, server.js, or external Redis needed. The `cloud-functions/` directory is auto-detected.
+EdgeOne Pages runs Cloud Functions globally with built-in KV storage — no Dockerfile, server.js, or external Redis needed. The `cloud-functions/` directory is auto-detected.
 
 **Prerequisites:** A Tencent Cloud EdgeOne account at [edgeone.ai](https://edgeone.ai).
 
 #### Git-based deploy (recommended)
 
 1. In the [EdgeOne Pages console](https://console.cloud.tencent.com/edgeone/pages) -> Create Project -> Import Git Repository.
-2. Connect your GitHub/Gitee account, select the vscodeProxy repository.
-3. In **Environment Variables**, add the same variables as Vercel (`VSCODEPROXY_API_KEY`, `DEEPSEEK_API_KEY`, etc.). Do NOT set `REDIS_URL`, `KV_URL`, or `KV_TOKEN`.
+2. Connect your GitHub/Gitee account, select the cliProxy repository.
+3. In **Environment Variables**, add the same variables as Vercel (`CLIPROXY_API_KEY`, `DEEPSEEK_API_KEY`, etc.). Do NOT set `REDIS_URL`, `KV_URL`, or `KV_TOKEN`.
 4. Every push to your branch triggers an automatic deploy.
 
 #### CLI deploy
@@ -540,7 +541,7 @@ edgeone pages deploy .
 
 #### Bind KV namespace
 
-After deploying, go to your project -> KV Storage -> Bind Namespace. Select the namespace you created in Step 1 and set the **Variable Name** to `vscodeproxy_kv` (default). If you use a different name, set `EDGEONE_KV_BINDING` in environment variables.
+After deploying, go to your project -> KV Storage -> Bind Namespace. Select the namespace you created in Step 1 and set the **Variable Name** to `cliproxy_kv` (default). If you use a different name, set `EDGEONE_KV_BINDING` in environment variables.
 
 ---
 
@@ -587,9 +588,9 @@ Or with Docker Compose including Nginx:
 
 ```yaml
 services:
-  vscodeproxy:
-    image: lqdflying/vscodeproxy:latest
-    pull_policy: always
+  cliproxy:
+    image: cliproxy:latest
+    build: .
     env_file:
       - .env
     restart: unless-stopped
@@ -603,7 +604,7 @@ services:
       - ./nginx.conf:/etc/nginx/conf.d/default.conf:ro
       - ./certs:/etc/ssl:ro
     depends_on:
-      - vscodeproxy
+      - cliproxy
     restart: unless-stopped
 ```
 
@@ -615,10 +616,10 @@ After deployment, verify the proxy is running:
 
 ```bash
 curl https://<host>/v1/models \
-  -H "Authorization: Bearer <VSCODEPROXY_API_KEY>"
+  -H "Authorization: Bearer <CLIPROXY_API_KEY>"
 ```
 
 Then configure your client. See [[Client Setup|Client-Setup]] for full details:
 
-- **VS Code OAI plugins:** base URL `https://<host>/v1`, API key `VSCODEPROXY_API_KEY`, model `deepseek-v4-pro`
-- **Codex CLI:** add a `[model_providers.vscodeProxy]` section to `~/.codex/config.toml` with `wire_api = "responses"` and model `gpt-5.5`
+- **Copilot CLI / Chat clients:** base URL `https://<host>/v1`, API key `CLIPROXY_API_KEY`, model `deepseek-v4-pro`
+- **Codex CLI:** set top-level `model_provider = "cliProxy"` and `model = "gpt-5.5"`, then add `[model_providers.cliProxy]` with `wire_api = "responses"`

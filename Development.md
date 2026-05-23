@@ -3,12 +3,13 @@
 ## Architecture Overview
 
 - `api/proxy.js` — Main entry; Vercel Edge Function and shared logic for Docker / EdgeOne. Holds the `PROVIDERS` map and the streaming SSE pipeline. Must stay safe for the Edge Runtime: no Node.js built-ins, no `ioredis` imports.
-- `api/auth.js`, `api/models.js`, `api/cache.js`, `api/reasoning.js`, `api/azure-openai.js`, `api/azure-anthropic.js`, `api/vision-bridge.js`, `api/vision.js`, `api/kv.js`, `api/logger.js` — Helper modules. All edge-safe.
+- `api/auth.js`, `api/models.js`, `api/cache.js`, `api/reasoning.js`, `api/azure-openai.js`, `api/azure-anthropic.js`, `api/responses-bridge.js`, `api/vision-bridge.js`, `api/vision.js`, `api/kv.js`, `api/logger.js` — Helper modules. All edge-safe.
 - `api/kv.js` — KV abstraction supporting three backends. **Never import `ioredis` here.**
 - `server.js` — Node.js HTTP adapter for Docker. Imports `ioredis` here only, then injects it via `setKvDriver()`.
 - `vercel.json` — URL rewrites; every new provider route must have a matching entry here.
-- `edge-functions/*/v1/[[default]].js` — EdgeOne Pages edge function route handlers. One file per provider path + unified `/v1` handler.
-- `edge-functions/_shared/proxy.js` — Shared EdgeOne setup utility: `process.env` shim, KV binding registration, URL rewriting.
+- `cloud-functions/*/v1/[[default]].js` — EdgeOne Pages Cloud Function route handlers. One file per provider path plus unified `/v1` and legacy `/v0` handlers.
+- `api/edgeone.js` — EdgeOne compatibility helpers: `process.env` shim, KV binding registration, URL rewriting.
+- `cloud-functions/_shared/proxy.js` — Shared EdgeOne Cloud Function wrapper that converts the EdgeOne request to a Web `Request` and delegates to `api/proxy.js`.
 
 The codebase uses **ES modules** (`"type": "module"` in package.json). Always use `import`/`export`, never `require()`.
 
@@ -19,32 +20,32 @@ The codebase uses **ES modules** (`"type": "module"` in package.json). Always us
 > - Never import `node:*` built-ins (`node:http`, `node:crypto`, `node:buffer`, …).
 > - No Buffer-only APIs. Use `TextEncoder` / `TextDecoder` / `crypto.subtle` / `Request` / `Response`.
 > - `export const config = { runtime: "edge" }` in `api/proxy.js` is required for Vercel — do **not** remove it.
-> - Default export of `proxy.js` (`handler(req)`) is consumed by Vercel, `server.js` (Docker), and `edge-functions/_shared/proxy.js`. Do not rename or change its signature.
+> - Default export of `proxy.js` (`handler(req)`) is consumed by Vercel, `server.js` (Docker), and `cloud-functions/_shared/proxy.js`. Do not rename or change its signature.
 
 ---
 
 ## Project Intent
 
-vscodeProxy serves two primary clients:
+cliProxy serves two primary clients:
 
-- **VS Code OAI / OpenAI-compatible plugins** via `/v1/chat/completions` (Chat Completions wire format, all providers).
-- **Codex CLI** via `/v1/responses` (Responses wire format, Azure OpenAI only).
+- **Copilot CLI / OpenAI-compatible Chat clients** via `/v1/chat/completions` (Chat Completions wire format, all providers).
+- **Codex CLI** via `/v1/responses` (Responses wire format; Azure OpenAI native, other providers bridged internally).
 
 Keep both paths stable. See [[Client Setup|Client-Setup]] for end-user configuration.
 
 ## Naming Rules
 
-- Use `vscodeProxy` for product text.
-- Use `VSCODEPROXY_API_KEY` and `VSCODEPROXY_MODELS`.
-- Use bare model IDs or `vscodeproxy/<model>`.
-- Logs should use `[vscodeProxy:<module>]`.
+- Use `cliProxy` for product text.
+- Use `CLIPROXY_API_KEY` and `CLIPROXY_MODELS`.
+- Use bare model IDs or `cliproxy/<model>`.
+- Logs should use `[cliProxy:<module>]`.
 
 ---
 
 ## Adding a New Upstream Provider
 
 > [!IMPORTANT]
-> Provider routing is replicated in **seven** places. All seven must be updated together — missing any one of them either breaks routing for that provider or leaks routing for it on a deployment surface that wasn't updated.
+> Provider routing is replicated in multiple runtime surfaces. Update all of them together — missing any one either breaks routing for that provider or leaks routing for it on a deployment surface that was not updated.
 
 1. **`api/proxy.js` — `PROVIDERS` map**
    ```js
@@ -67,25 +68,23 @@ Keep both paths stable. See [[Client Setup|Client-Setup]] for end-user configura
    { pattern: /^\/newprovider\/v1\/(.+)$/, provider: "newprovider" },
    ```
 
-4. **`edge-functions/<provider>/v1/[[default]].js`** — EdgeOne Pages route handler:
+4. **`cloud-functions/<provider>/v1/[[default]].js`** — EdgeOne Pages Cloud Function route handler:
    ```js
-   import { setupCompatibility, rewriteUrl } from "../../_shared/proxy.js";
-   export async function onRequest(context) {
-     setupCompatibility(context);
-     const { default: handler } = await import("../../../api/proxy.js");
-     const targetUrl = rewriteUrl(context.request, "newprovider");
-     return handler(new Request(targetUrl, context.request));
+   import { handleProxyRequest } from "../../_shared/proxy.js";
+
+   export function onRequest(context) {
+     return handleProxyRequest(context, "newprovider");
    }
    ```
 
-5. **`providerFromModel()` in `api/models.js`** — add prefix matching so unified `/v1` requests with the new model auto-route:
+5. **`api/edgeone.js` — route regex** — include the provider prefix in `rewriteEdgeOneProxyUrl()` so `/newprovider/v1/*` legacy paths rewrite correctly.
+
+6. **`providerFromModel()` in `api/models.js`** — add prefix matching so unified `/v1` requests with the new model auto-route:
    ```js
    if (m.startsWith("newprovider")) return "newprovider";
    ```
 
-6. **`README.md`** — env table: document `NEWPROVIDER_API_KEY` and `UPSTREAM_NEWPROVIDER`.
-
-7. **`.env.example`** — add `NEWPROVIDER_API_KEY` and a commented `UPSTREAM_NEWPROVIDER`.
+7. **`README.md` and wiki** — env table and provider docs: document `NEWPROVIDER_API_KEY` and `UPSTREAM_NEWPROVIDER`.
 
 ### Reasoning handling
 
@@ -112,6 +111,7 @@ The proxy uses four distinct KV key prefixes (all defined in `api/cache.js`). Mi
 | `conv:<sha…>` | Reasoning bridge for DeepSeek / Kimi / MiniMax | `conversationHash()` — raw `JSON.stringify(messages.slice(0, upTo))` | `providerKey + ":" + apiKeyHash` |
 | `claude_thinking:asst:<sha…>` | Claude adaptive-thinking cache (Azure Anthropic) | `"claude_thinking:" + normalizedConversationHash()` — `normalizedConversationHash` uses typed-canonical content (`{t}`, `{i}`, `{u}`, `{r}`) so format mutations between turns don't break the key. The `asst:` sub-prefix comes from the hash function's own prefix; the full KV key is always `claude_thinking:asst:<sha>`. | `providerKey + ":" + apiKeyHash` |
 | `azresp:conv:<sha…>` | Azure OpenAI `previous_response_id` chaining | `conversationHash()` of the full input array | `providerKey + ":" + AZURE_OPENAI_RESPONSE_CACHE_VERSION + ":" + resourceOrEndpoint + ":" + resolvedDeployment + ":" + apiKeyHash`. The resource (`AZURE_OPENAI_ENDPOINT \|\| AZURE_FOUNDRY_RESOURCE`) and the resolved deployment name are both included so retargeting an alias like `gpt-general`, switching deployments mid-conversation, or rotating the Azure resource each yield a fresh cache bucket — no stale `previous_response_id` is ever replayed against a deployment/resource that no longer holds it. The version tag (`v7` as of v2.3.5) lets a deploy invalidate orphaned IDs wholesale without touching reasoning caches. |
+| `respstate:<api-scope>:<response-id>` | Responses-to-Chat state for bridged `/v1/responses` providers | Generated response ID | API-key scope isolates client state; used for `previous_response_id` on DeepSeek, Kimi, MiniMax, and Azure Anthropic. |
 | `img:<sha…>` | Vision-bridge image-description cache | `sha256ImageHash()` over the data URI / URL | (none — image content is identity) |
 
 > [!CAUTION]
@@ -141,7 +141,7 @@ The proxy uses four distinct KV key prefixes (all defined in `api/cache.js`). Mi
 
 ### Vercel (Edge, default)
 
-Required env vars: `KV_URL`, `KV_TOKEN`, plus whichever provider keys you use (`DEEPSEEK_API_KEY`, `KIMI_API_KEY`, `MINIMAX_API_KEY`, `AZURE_FOUNDRY_API_KEY` + `AZURE_FOUNDRY_RESOURCE`). See [[Configuration]] for the full env table.
+Recommended KV env vars: `KV_URL`, `KV_TOKEN`. Provider keys are required only for the upstreams you use (`DEEPSEEK_API_KEY`, `KIMI_API_KEY`, `MINIMAX_API_KEY`, `AZURE_FOUNDRY_API_KEY` + `AZURE_FOUNDRY_RESOURCE`). See [[Configuration]] for the full env table.
 
 - The connect-phase `AbortController` timeout in `api/proxy.js` (default 15 s, `UPSTREAM_CONNECT_TIMEOUT_MS`) applies on both Vercel and Docker. The Vercel-only behavior is the `PRESTREAM_BUDGET_MS` guard, gated on `process.env.VERCEL`, which fails fast with a `504 prestream_timeout` if vision + reasoning injection take longer than ~22 s — Vercel kills the function at ~25 s otherwise.
 - `export const config = { runtime: "edge" }` in `api/proxy.js` is required for Vercel Edge deployment; do not remove it.
@@ -154,14 +154,15 @@ Required env vars: `KV_URL`, `KV_TOKEN`, plus whichever provider keys you use (`
 
 ### EdgeOne Pages
 
-EdgeOne Pages edge functions live in the `edge-functions/` directory with file-based routing. Each file exports an `onRequest(context)` handler.
+EdgeOne Pages Cloud Functions live in the `cloud-functions/` directory with file-based routing. Each file exports an `onRequest(context)` handler.
 
-- **KV variable binding:** defaults to `vscodeproxy_kv` — override via `EDGEONE_KV_BINDING` env var. Create and bind the namespace in the EdgeOne console, then `edgeone pages deploy .`.
-- **`edge-functions/_shared/proxy.js`** provides:
-  - `setupCompatibility(context)` — shims `process.env` from `context.env` and registers the KV binding. Must be called before `api/proxy.js` is loaded (proxy.js reads `process.env` at module evaluation time).
-  - `rewriteUrl(req, provider)` — rewrites incoming URLs to `/api/proxy?provider=X&path=Y` format.
-- Each route handler in `edge-functions/*/v1/[[default]].js` imports the shared utility, calls `setupCompatibility`, then dynamically imports `api/proxy.js` to ensure `process.env` is available at import time.
-- EdgeOne KV has no native TTL — `api/kv.js` wraps values as `{v: "<value>", e: <expiry_ms>}` and sanitizes keys by replacing `:` with `_` (EdgeOne KV only allows `[a-zA-Z0-9_]` in key names).
+- **KV variable binding:** defaults to `cliproxy_kv` — override via `EDGEONE_KV_BINDING` env var. Create and bind the namespace in the EdgeOne console, then `edgeone pages deploy .`.
+- **`api/edgeone.js`** provides:
+  - `setupEdgeOneCompatibility(context)` — shims `process.env` from `context.env` and registers the KV binding. Must be called before `api/proxy.js` is loaded (proxy.js reads `process.env` at module evaluation time).
+  - `rewriteEdgeOneProxyUrl(req, provider)` — rewrites incoming URLs to `/api/proxy?provider=X&path=Y` format.
+- **`cloud-functions/_shared/proxy.js`** provides `handleProxyRequest(context, provider)`, which runs the EdgeOne setup, converts the EdgeOne request to a Web `Request`, and delegates to `api/proxy.js`.
+- Each route handler in `cloud-functions/*/v1/[[default]].js` delegates to `handleProxyRequest(context, provider)`, which sets `EDGEONE_CLOUD_FUNCTION=true`, shims env, rewrites the URL, and dynamically imports `api/proxy.js`.
+- EdgeOne KV writes use native `expirationTtl` and sanitize keys by replacing `:` with `_` because EdgeOne KV only allows `[a-zA-Z0-9_]` in key names. Old manually-wrapped `{v, e}` values are still read for backward compatibility.
 - No Dockerfile, `server.js`, or external Redis is needed for EdgeOne deployment.
 
 ---
@@ -179,8 +180,9 @@ Useful smoke tests:
 
 - `GET /v1/models`
 - `POST /v1/chat/completions` with `deepseek-v4-pro`
-- `POST /v1/chat/completions` with `vscodeproxy/deepseek-v4-pro`
+- `POST /v1/chat/completions` with `cliproxy/deepseek-v4-pro`
 - `POST /v1/responses` with an Azure OpenAI model
+- `POST /v1/responses` with a bridged provider such as `deepseek-v4-pro`
 
 ---
 
@@ -190,24 +192,24 @@ Useful smoke tests:
 - **No external dependencies in `api/`** — keep the edge bundle minimal. New utilities belong in `api/` only if they have no Node-only imports.
 - Async iteration (`for await`) over request body chunks is the established pattern in `server.js`; keep it consistent.
 - Use `crypto.subtle.digest("SHA-256", …)` for hashing — it is available in both Edge Runtime and Node 18+. Do not add a crypto npm package.
-- For new modules, import `createLogger(tag)` from `api/logger.js` — it returns `{ log, diag }` with the standard `[vscodeProxy:<tag>]` prefix and shared `DEBUG` gating.
+- For new modules, import `createLogger(tag)` from `api/logger.js` — it returns `{ log, diag }` with the standard `[cliProxy:<tag>]` prefix and shared `DEBUG` gating.
 
 ### Logging conventions
 
-Every log line follows `[vscodeProxy:<module>] TITLE arg1 arg2 …`. There is one tag per concern:
+Every log line follows `[cliProxy:<module>] TITLE arg1 arg2 …`. There is one tag per concern:
 
 | Tag | Source file(s) | Purpose |
 |---|---|---|
-| `[vscodeProxy:proxy]` | `api/proxy.js`, plus aggregate summaries from `api/reasoning.js` | Request orchestration: REQ, RES, START, RESOLVED, MODEL_*, UPSTREAM_*, STREAM_*. Azure chaining: PREV_RESP_ID_FOUND/MISS, CACHE_AZ_RESP_ID, INPUT_CHAIN, MESSAGES_TO_INPUT, STREAM_AZ_RESP_ID. Azure alias: AZURE_ALIAS_RESOLVED, AZURE_ALIAS_UNCONFIGURED. |
-| `[vscodeProxy:reasoning]` | `api/reasoning.js` | Reasoning bridge internals + Claude thinking lookup/miss/inject details. |
-| `[vscodeProxy:azure-openai]` | `api/azure-openai.js` | Body sanitization: AZURE_BODY_SANITIZED, REASONING_EFFORT (with `source: alias\|global\|client` and `alias: <name>\|(none)` for precedence audit), TOOLS_FIXED, TOOLS_SHAPE, TOOL_CHOICE_SHAPE, APPLY_PATCH_TOOL_SHAPE (fires only when an apply-patch-shaped tool is in the request, broken out by `custom`/`native`/`function` variant). |
-| `[vscodeProxy:azure-anthropic]` | `api/azure-anthropic.js` | INPUT_REMAPPED, ANTHROPIC_CONTENT_FIXED, ANTHROPIC_THINKING, ANTHROPIC_EFFORT. |
-| `[vscodeProxy:vision]` | `api/vision.js`, `api/vision-bridge.js` | VISION_BATCH, VISION_CONVERTED, VISION_ERROR. |
-| `[vscodeProxy:kv]` | `api/kv.js` | KV backend selection + read/write diagnostics. |
-| `[vscodeProxy:server]` | `server.js` | Docker-only: per-request access log + Redis lifecycle. |
+| `[cliProxy:proxy]` | `api/proxy.js`, plus aggregate summaries from `api/reasoning.js` | Request orchestration: REQ, RES, START, RESOLVED, MODEL_*, UPSTREAM_*, STREAM_*. Azure chaining: PREV_RESP_ID_FOUND/MISS, CACHE_AZ_RESP_ID, INPUT_CHAIN, MESSAGES_TO_INPUT, STREAM_AZ_RESP_ID. Azure alias: AZURE_ALIAS_RESOLVED, AZURE_ALIAS_UNCONFIGURED. |
+| `[cliProxy:reasoning]` | `api/reasoning.js` | Reasoning bridge internals + Claude thinking lookup/miss/inject details. |
+| `[cliProxy:azure-openai]` | `api/azure-openai.js` | Body sanitization: AZURE_BODY_SANITIZED, REASONING_EFFORT (with `source: alias\|global\|client` and `alias: <name>\|(none)` for precedence audit), TOOLS_FIXED, TOOLS_SHAPE, TOOL_CHOICE_SHAPE, APPLY_PATCH_TOOL_SHAPE (fires only when an apply-patch-shaped tool is in the request, broken out by `custom`/`native`/`function` variant). |
+| `[cliProxy:azure-anthropic]` | `api/azure-anthropic.js` | INPUT_REMAPPED, ANTHROPIC_CONTENT_FIXED, ANTHROPIC_THINKING, ANTHROPIC_EFFORT. |
+| `[cliProxy:vision]` | `api/vision.js`, `api/vision-bridge.js` | VISION_BATCH, VISION_CONVERTED, VISION_ERROR. |
+| `[cliProxy:kv]` | `api/kv.js` | KV backend selection + read/write diagnostics. |
+| `[cliProxy:server]` | `server.js` | Docker-only: per-request access log + Redis lifecycle. |
 
 > [!IMPORTANT]
-> **Do not change the REQ / RES message format or its `[vscodeProxy:proxy]` tag.** Production observability dashboards filter on this tag, and the `provider:` and `ms:` fields are relied on by log aggregators.
+> **Do not change the REQ / RES message format or its `[cliProxy:proxy]` tag.** Production observability dashboards filter on this tag, and the `provider:` and `ms:` fields are relied on by log aggregators.
 
 > [!CAUTION]
 > Two-tier log functions:

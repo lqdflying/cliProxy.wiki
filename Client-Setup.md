@@ -1,148 +1,84 @@
 # Client Setup
 
-vscodeProxy serves two primary client surfaces:
+cliProxy serves two CLI-focused public surfaces from the same base URL:
 
-- **VS Code OAI / OpenAI-compatible plugins** via `/v1/chat/completions`
 - **Codex CLI** via `/v1/responses`
+- **Copilot CLI / OpenAI-compatible Chat clients** via `/v1/chat/completions`
 
-Both use the same base URL and API key.
+Base URL:
+
+```text
+https://<your-host>/v1
+```
+
+API key:
+
+```text
+CLIPROXY_API_KEY
+```
 
 ---
 
-## VS Code OAI / OpenAI-Compatible Plugins
+## Codex CLI
 
-Any VS Code extension that talks to an OpenAI-compatible API can use vscodeProxy. Point the extension at the proxy and let it pick models from `/v1/models`.
+Codex custom providers use the Responses wire API.
 
-### Extension Settings
+Add a cliProxy provider to `~/.codex/config.toml`:
 
-Add these to your VS Code `settings.json` (the exact keys depend on the extension):
+```toml
+model_provider = "cliProxy"
+model = "gpt-5.5"
 
-```jsonc
-// Generic OpenAI-compatible extension
-{
-  "openai.apiBaseUrl": "https://<your-host>/v1",
-  "openai.apiKey": "<VSCODEPROXY_API_KEY>",
-  "openai.model": "deepseek-v4-pro"
-}
+[model_providers.cliProxy]
+name = "cliProxy"
+base_url = "https://<your-host>/v1"
+env_key = "CLIPROXY_API_KEY"
+wire_api = "responses"
 ```
 
-```jsonc
-// CodeGPT
-{
-  "CodeGPT.apiKey": "<VSCODEPROXY_API_KEY>",
-  "CodeGPT.provider": "OpenAI",
-  "CodeGPT.baseUrl": "https://<your-host>/v1",
-  "CodeGPT.model": "deepseek-v4-pro"
-}
+Then export the proxy key:
+
+```bash
+export CLIPROXY_API_KEY="<your-proxy-key>"
 ```
 
-```jsonc
-// Continue (config.json)
-{
-  "models": [
-    {
-      "title": "DeepSeek via vscodeProxy",
-      "provider": "openai",
-      "apiBase": "https://<your-host>/v1",
-      "apiKey": "<VSCODEPROXY_API_KEY>",
-      "model": "deepseek-v4-pro"
-    },
-    {
-      "title": "GPT via vscodeProxy",
-      "provider": "openai",
-      "apiBase": "https://<your-host>/v1",
-      "apiKey": "<VSCODEPROXY_API_KEY>",
-      "model": "gpt-5.5"
-    }
-  ]
-}
-```
+Codex can use any configured model through `/v1/responses`:
 
-```jsonc
-// OAI Copilot (settings.json)
-{
-  "oaicopilot.baseUrl": "https://<your-host>/v1",
-  "oaicopilot.models": [
-    {
-      "id": "vscodeproxy/deepseek-v4-pro",
-      "owned_by": "deepseek",
-      "vision": true,
-      "context_length": 1048576,
-      "max_tokens": 65536,
-      "reasoning_effort": "high",
-      "apiMode": "openai"
-    },
-    {
-      "id": "vscodeproxy/kimi-k2.6",
-      "owned_by": "moonshot",
-      "vision": true,
-      "context_length": 262144,
-      "max_tokens": 65536,
-      "apiMode": "openai"
-    },
-    {
-      "id": "vscodeproxy/MiniMax-M2.7",
-      "owned_by": "minimax",
-      "vision": true,
-      "context_length": 196608,
-      "max_tokens": 65536,
-      "apiMode": "openai"
-    },
-    {
-      "id": "vscodeproxy/gpt-general",
-      "owned_by": "openai",
-      "vision": true,
-      "context_length": 1050000,
-      "max_tokens": 128000,
-      "reasoning_effort": "high",
-      "apiMode": "openai"
-    },
-    {
-      "id": "vscodeproxy/claude-sonnet-4-6",
-      "owned_by": "anthropic",
-      "vision": true,
-      "context_length": 200000,
-      "max_tokens": 64000,
-      "apiMode": "openai"
-    }
-  ]
-}
-```
-
-### Key Points
-
-| Field | Value |
+| Provider | Behavior |
 |---|---|
-| Base URL | `https://<your-host>/v1` |
-| API key | value of `VSCODEPROXY_API_KEY` |
-| API type | OpenAI Chat Completions |
-| Model | bare model ID or `vscodeproxy/<model>` |
+| Azure OpenAI | Native upstream Responses |
+| DeepSeek, Kimi, MiniMax | Responses-to-Chat bridge |
+| Azure Anthropic | Responses-to-Anthropic Messages bridge |
 
-### Model Discovery
+Smoke test:
 
-If the plugin supports a model list, it can call:
-
-```http
-GET /v1/models
-Authorization: Bearer <VSCODEPROXY_API_KEY>
+```bash
+curl https://<your-host>/v1/responses \
+  -H "Authorization: Bearer <CLIPROXY_API_KEY>" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "model": "gpt-5.5",
+    "input": "Say hello"
+  }'
 ```
 
-If the plugin requires manual entry, use bare IDs or `vscodeproxy/` IDs:
+---
+
+## Copilot CLI / Chat Clients
+
+Use the same base URL and call Chat Completions:
 
 ```text
-deepseek-v4-pro
-kimi-k2.6
-MiniMax-M2.7
-claude-sonnet-4-6
-gpt-5.5
-gpt-general
+Base URL: https://<your-host>/v1
+Endpoint: /chat/completions
+API key: CLIPROXY_API_KEY
 ```
 
-### Smoke Test
+Smoke test:
 
 ```bash
 curl https://<your-host>/v1/chat/completions \
-  -H "Authorization: Bearer <VSCODEPROXY_API_KEY>" \
+  -H "Authorization: Bearer <CLIPROXY_API_KEY>" \
   -H "Content-Type: application/json" \
   -d '{
     "model": "deepseek-v4-pro",
@@ -153,63 +89,24 @@ curl https://<your-host>/v1/chat/completions \
 
 ---
 
-## Codex CLI
+## Model Discovery
 
-Codex CLI uses `/v1/responses` (Responses wire format) for Azure OpenAI-backed models.
-
-### Configuration
-
-Add a vscodeProxy provider to `~/.codex/config.toml`:
-
-```toml
-# ~/.codex/config.toml
-
-[model_providers.vscodeProxy]
-name = "vscodeProxy"
-base_url = "https://<your-host>/v1"
-env_key = "VSCODEPROXY_API_KEY"
-wire_api = "responses"
-
-model_provider = "vscodeProxy"
-model = "gpt-5.5"
+```http
+GET /v1/models
+Authorization: Bearer <CLIPROXY_API_KEY>
 ```
 
-Then export the key in your shell:
+Models are configured with `CLIPROXY_MODELS` and advertised as bare IDs plus `cliproxy/<model>` aliases.
 
-```bash
-export VSCODEPROXY_API_KEY="<your-proxy-key>"
+Example manual model IDs:
+
+```text
+deepseek-v4-pro
+kimi-k2.6
+MiniMax-M2.7
+claude-sonnet-4-6
+gpt-5.5
+gpt-general
 ```
 
-### Available Models for Codex
-
-`/v1/responses` is backed by Azure OpenAI. Use Azure OpenAI-routed models:
-
-| Model | Notes |
-|---|---|
-| `gpt-5.5` | GPT-5.5 via Azure OpenAI |
-| `gpt-general` | Public alias mapped to a real Azure deployment |
-| `o3` | o-series reasoning model |
-
-For DeepSeek, Kimi, MiniMax, and Azure Anthropic, use `/v1/chat/completions` instead. Those providers do not support the Responses wire format.
-
-### Smoke Test
-
-```bash
-curl https://<your-host>/v1/responses \
-  -H "Authorization: Bearer <VSCODEPROXY_API_KEY>" \
-  -H "Content-Type: application/json" \
-  -d '{
-    "model": "gpt-5.5",
-    "input": "Say hello"
-  }'
-```
-
----
-
-## Summary
-
-| Client | Endpoint | Wire Format | Providers |
-|---|---|---|---|
-| VS Code OAI plugins | `/v1/chat/completions` | Chat Completions | All (DeepSeek, Kimi, MiniMax, Azure OpenAI, Azure Anthropic) |
-| Codex CLI | `/v1/responses` | Responses | Azure OpenAI only |
-| Both | `/v1/models` | Model list | All configured models |
+Legacy `vscodeproxy/<model>` and `azure/<model>` inputs are still accepted for migration, but new client configs should use bare or `cliproxy/<model>` IDs.

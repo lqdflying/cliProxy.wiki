@@ -1,15 +1,15 @@
-# vscodeProxy — Multi-Provider Reasoning & Vision Proxy
+# cliProxy — Multi-Provider Reasoning & Vision Proxy
 
-vscodeProxy is an OpenAI-compatible proxy built for two primary clients:
+cliProxy is an OpenAI-compatible proxy built for CLI clients:
 
-1. **VS Code OAI / OpenAI-compatible plugins** — editor extensions that speak OpenAI Chat Completions
+1. **Copilot CLI / OpenAI-compatible Chat clients** — command-line clients that speak OpenAI Chat Completions
 2. **Codex CLI** — command-line coding agent that uses the Responses wire format
 
 Both clients point at the same `/v1` base URL. The proxy routes requests to DeepSeek, Kimi, MiniMax, Azure OpenAI, or Azure Anthropic using server-side provider keys.
 
 ```text
-VS Code plugin ──┐
-                 ├──> https://<your-host>/v1 ──> vscodeProxy ──> upstream provider
+Copilot CLI ──┐
+                 ├──> https://<your-host>/v1 ──> cliProxy ──> upstream provider
 Codex CLI ───────┘
 ```
 
@@ -21,7 +21,7 @@ Codex CLI ───────┘
 
 **Vision bridge:** When you paste screenshots into chat, DeepSeek and MiniMax chat APIs reject inline images. The proxy **automatically converts images to text descriptions** via a vision API (MiniMax VL-01 by default) and injects the descriptions into the message before forwarding. No more "this model does not support vision" errors.
 
-**Format adapters:** Clients speak OpenAI Chat Completions everywhere. The proxy translates request bodies and SSE streams to/from Azure OpenAI Responses and Azure Anthropic Messages.
+**Format adapters:** Chat clients use `/v1/chat/completions`; Codex uses `/v1/responses`. The proxy preserves the requested public shape and converts internally for Azure OpenAI Responses, Azure Anthropic Messages, and Chat-only providers.
 
 ---
 
@@ -29,8 +29,8 @@ Codex CLI ───────┘
 
 | Client | Endpoint | Wire Format | Providers |
 |---|---|---|---|
-| VS Code OAI plugins | `/v1/chat/completions` | Chat Completions | All |
-| Codex CLI | `/v1/responses` | Responses | Azure OpenAI |
+| Copilot CLI / Chat clients | `/v1/chat/completions` | Chat Completions | All |
+| Codex CLI | `/v1/responses` | Responses | All, native Azure OpenAI or bridged |
 | Both | `/v1/models` | Model list | All configured |
 
 ## Model IDs
@@ -38,13 +38,13 @@ Codex CLI ───────┘
 Configure bare model names:
 
 ```env
-VSCODEPROXY_MODELS=deepseek-v4-pro,kimi-k2.6,MiniMax-M2.7,claude-sonnet-4-6,gpt-5.5,gpt-general
+CLIPROXY_MODELS=deepseek-v4-pro,kimi-k2.6,MiniMax-M2.7,claude-sonnet-4-6,gpt-5.5,gpt-general
 ```
 
 `GET /v1/models` advertises:
 
 - bare IDs, such as `deepseek-v4-pro`
-- vscodeProxy IDs, such as `vscodeproxy/deepseek-v4-pro`
+- cliProxy IDs, such as `cliproxy/deepseek-v4-pro`
 
 The proxy forwards the bare model/deployment name upstream.
 
@@ -102,7 +102,7 @@ Choose one:
 > [!NOTE]
 > **Kimi and Azure Anthropic (Claude) are left untouched** — they support vision natively, so images pass through directly without conversion.
 >
-> **Azure OpenAI (`gpt-general` alias)** also supports vision natively and images reach the proxy without issue — the alias name does not match Cursor's `gpt-5.x` validation pattern.
+> **Azure OpenAI (`gpt-general` alias)** also supports vision natively and images reach the proxy without issue.
 
 ## Why conversation-position hashing?
 
@@ -112,9 +112,9 @@ Clients may send assistant message `content` as a structured array `[{"type":"te
 
 ## Wiki Pages
 
-- [[Client Setup|Client-Setup]] — VS Code extension and Codex CLI configuration samples
+- [[Client Setup|Client-Setup]] — OpenAI-compatible Chat client and Codex CLI configuration samples
 - [[Deployment]] — Deploy to Vercel, Docker, EdgeOne Pages, or self-hosted with Nginx
 - [[Configuration]] — Environment variables, API keys, and routing
 - [[Architecture]] — How the proxy works, request flow, and TLS
-- [[Known Issues]] — Cursor-side bugs and limitations
+- [[Known Issues]] — Bridge limitations and operational caveats
 - [[Development]] — Contributing, adding providers, and code style

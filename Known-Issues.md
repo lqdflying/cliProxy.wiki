@@ -1,251 +1,51 @@
 # Known Issues
 
-Cursor-side bugs that affect vscodeProxy users. These cannot be fixed in the
-proxy — they require a fix from the Cursor team.
+## Responses Bridge Tool Coverage
 
----
+`/v1/responses` is native for Azure OpenAI. For DeepSeek, Kimi, MiniMax, and Azure Anthropic, cliProxy bridges Responses requests through Chat-style upstream calls.
 
-## Issue 1 — `gpt-general` Does Not Receive `apply_patch` Tools
+Only Responses tool definitions that can be represented safely as Chat Completions function tools are converted. Unsupported tool types return:
 
-**Status:** Open — requires Cursor fix
-**Cursor bug:** https://forum.cursor.com/t/gpt-5-5-byok-not-working/160004
-
-### Summary
-
-When using the `gpt-general` alias, Cursor never includes the `apply_patch`
-(batch apply) tool in requests — even though the underlying deployment (e.g.
-`gpt-5.5`) fully supports it. The proxy handles `apply_patch` correctly; the
-problem is that Cursor decides which tools to send **before** the request
-reaches the proxy, based solely on the model name it sees.
-
-### Root Cause
-
-**Step 1 — Cursor tool selection is model-name driven**
-
-Cursor checks the model name against an internal pattern to decide which tools
-to include:
-
-```
-/^(?:o\d(?:[-.]|$)|gpt-5(?:\.\d+)?(?:[-.]|$))/i
+```json
+{
+  "error": {
+    "code": "unsupported_tool_type"
+  }
+}
 ```
 
-| Model Cursor sees | Matches pattern | `apply_patch` sent? |
-|---|---|---|
-| `vscodeproxy/gpt-5.4` | ✅ yes | ✅ yes |
-| `vscodeproxy/gpt-general` | ❌ no — alias, not a `gpt-5.x` name | ❌ never |
+## KV Required For `previous_response_id` On Bridged Providers
 
-**Step 2 — The proxy preserves the alias name in responses**
+When `/v1/responses` targets a Chat-only provider, cliProxy stores converted conversation state in KV under the generated response ID.
 
-The proxy intentionally stamps `vscodeproxy/gpt-general` into every response
-chunk so the raw Azure deployment name is not leaked to clients. Cursor always
-sees `gpt-general` — never the real `gpt-5.5` — and never activates the
-`apply_patch` tool surface.
+If KV is unavailable or the requested ID has expired, a follow-up request with `previous_response_id` returns:
 
-**Step 3 — The naive fix breaks proxy routing**
-
-Returning `vscodeproxy/gpt-5.5` in responses would cause Cursor to route
-subsequent requests directly to OpenAI, bypassing the proxy entirely. As of
-~May 4 2025, Cursor stopped routing `gpt-5.5` named models through custom base
-URLs.
-
-### Flow Comparison
-
-```mermaid
-flowchart TD
-    subgraph "gpt-5.4 — works end-to-end"
-        A1["Cursor sees model:\nvscodeproxy/gpt-5.4"]
-        A2["Pattern match ✅\n→ include apply_patch in tools"]
-        A3["Request arrives at proxy\nwith apply_patch tool"]
-        A4["Proxy passes apply_patch\nto Azure Responses API"]
-        A5["Azure executes patch ✅"]
-        A1 --> A2 --> A3 --> A4 --> A5
-    end
-
-    subgraph "gpt-general — broken at Cursor side"
-        B1["Cursor sees model:\nvscodeproxy/gpt-general"]
-        B2["Pattern match ❌\n→ apply_patch NOT included"]
-        B3["Request arrives at proxy\nwithout apply_patch tool"]
-        B4["Proxy has nothing to forward ❌"]
-        B1 --> B2 --> B3 --> B4
-    end
-
-    style A5 fill:#d4edda,stroke:#28a745
-    style B4 fill:#f8d7da,stroke:#dc3545
+```json
+{
+  "error": {
+    "code": "previous_response_not_found"
+  }
+}
 ```
 
-### Why the Proxy Cannot Fix This
+Configure Redis, Upstash, or EdgeOne KV for production.
 
-| Option | Problem |
-|---|---|
-| Return `vscodeproxy/gpt-5.5` in responses | Cursor routes next request directly to OpenAI — proxy bypassed |
-| Return `vscodeproxy/gpt-general` (current) | Cursor never sends `apply_patch` |
-| Inject `apply_patch` into every request | Cursor controls the tool list; proxy cannot add tools Cursor didn't send |
+## Model Discovery Size
 
-### Trade-off with Issue 2
+Each configured model is advertised two ways:
 
-The same pattern check also controls Cursor's BYOK vision validation. This
-creates a direct inverse trade-off between the two model configurations:
+- bare, for example `gpt-5.5`
+- prefixed, for example `cliproxy/gpt-5.5`
 
-| Model | `apply_patch` | Vision / images |
-|---|---|---|
-| `gpt-general` (alias) | ❌ Not sent | ✅ Works |
-| `gpt-5.4` (named directly) | ✅ Sent | ❌ Broken |
+Clients with small model pickers may show a longer list. Use manual model entry if the picker becomes noisy.
 
-### Current Workaround
+## Legacy Names
 
-Use `vscodeproxy/gpt-5.4` directly instead of `gpt-general` when `apply_patch`
-is needed. Note that `gpt-5.5` named directly is intercepted by Cursor and no
-longer routes through custom base URLs — use `gpt-5.4`. Add it to
-`VSCODEPROXY_MODELS` alongside `gpt-general`.
+The proxy accepts legacy migration inputs:
 
-**Risk:** Cursor may intercept `gpt-5.4` in a future update as it did with
-`gpt-5.5`. This is a temporary mitigation, not a permanent fix.
-
-### Affected Proxy Files
-
-| File | Role | Fixable here? |
-|---|---|---|
-| `api/models.js` — `withPublicResponseModel` | Forces alias name in responses | No — changing this breaks routing |
-| `api/proxy.js` — `azureAliasPublicId` | Preserves alias as response model | No — same constraint |
-
----
-
-## Issue 2 — Vision / Image Attachment Broken for `gpt-5.x` Named Directly
-
-**Status:** Open — confirmed by Cursor staff, no ETA
-**Cursor bug:** https://forum.cursor.com/t/bug-images-vision-completely-broken-with-openai-byok-custom-endpoint-override-unauthorized-error/158460
-**Older duplicate:** https://forum.cursor.com/t/images-break-custom-openai-endpoint-config/116176
-
-### Summary
-
-When a model with a name that matches Cursor's `gpt-5.x` pattern (e.g.
-`gpt-5.4`, `gpt-5.5`) is used with an image attachment via BYOK + custom base
-URL, Cursor aborts the request with an `Unauthorized` / 401 error before the
-proxy is ever reached.
-
-The `gpt-general` alias is **not affected** — its name does not match the
-`gpt-5.x` pattern, so Cursor never fires the validation and images reach the
-proxy and Azure OpenAI backend normally.
-
-This is the same pattern check that controls `apply_patch` tool inclusion
-(Issue 1), creating an inverse trade-off between the two configurations:
-
-| Model | `apply_patch` tool | Vision / images |
-|---|---|---|
-| `gpt-general` (alias) | ❌ Not sent — alias skips pattern | ✅ Works — alias skips BYOK validation |
-| `gpt-5.4` (named directly) | ✅ Sent — name matches pattern | ❌ Broken — name triggers BYOK validation → 401 |
-
-### What Happens (`gpt-5.x` named directly)
-
-```mermaid
-sequenceDiagram
-    participant U as User
-    participant C as Cursor IDE
-    participant OAI as api.openai.com (hardcoded)
-    participant P as vscodeProxy (custom base URL)
-
-    U->>C: Attach image + gpt-5.x model (named directly)
-    Note over C: Model name matches gpt-5.x pattern<br/>→ triggers OpenAI BYOK validation
-    C->>OAI: GET /v1/models<br/>Authorization: Bearer <VSCODEPROXY_API_KEY>
-    OAI-->>C: 401 Unauthorized<br/>(key is not a real OpenAI key)
-    Note over C: Request aborted — proxy never reached
-    C-->>U: ❌ "Unauthorized User OpenAI API key" error
-    Note over P: Proxy receives nothing.
-```
-
-### Root Cause
-
-Cursor checks the model name against a `gpt-5.x` / o-series pattern before
-sending image requests. Models that match skip the custom base URL and validate
-against the hardcoded `api.openai.com` first.
-
-```mermaid
-flowchart TD
-    IMG{"Image attachment\n— which model name?"}
-
-    DS_MM["deepseek-* / minimax-*"]
-    DS_PATH["Name does not match gpt-5.x pattern ✅\nClient sends to custom base URL\nProxy vision bridge converts image → text\nForwards text-only ✅"]
-
-    KIMI["kimi-*"]
-    KIMI_PATH["Name does not match gpt-5.x pattern ✅\nClient sends to custom base URL\nProxy forwards image natively ✅"]
-
-    AA["claude-*"]
-    AA_PATH["Uses separate Anthropic key path ✅\nNot affected by OpenAI BYOK validation\nProxy forwards image natively ✅"]
-
-    GG["gpt-general (alias)"]
-    GG_PATH["Name does not match gpt-5.x pattern ✅\nClient sends to custom base URL\nProxy forwards image natively to Azure OpenAI ✅"]
-
-    AO["gpt-5.4 / gpt-5.5 (named directly)"]
-    IMG_VAL["Name matches gpt-5.x pattern ⚠\nCursor validates via OpenAI BYOK path:\nGET api.openai.com/v1/models\n(hardcoded — ignores custom base URL)"]
-    IMG_FAIL["api.openai.com rejects\nVSCODEPROXY_API_KEY → 401"]
-    IMG_ABORT["Request aborted — proxy never reached ❌"]
-
-    IMG --> DS_MM --> DS_PATH
-    IMG --> KIMI --> KIMI_PATH
-    IMG --> AA --> AA_PATH
-    IMG --> GG --> GG_PATH
-    IMG --> AO --> IMG_VAL --> IMG_FAIL --> IMG_ABORT
-
-    style IMG_VAL fill:#fff3cd,stroke:#ffc107
-    style IMG_FAIL fill:#f8d7da,stroke:#dc3545
-    style IMG_ABORT fill:#f8d7da,stroke:#dc3545
-```
-
-### Which Providers Are Affected
-
-| Model | Vision handling | Affected? |
-|---|---|---|
-| DeepSeek / MiniMax | Proxy vision bridge (not natively vision-capable) | ❌ Not affected — non-GPT name |
-| Kimi | Natively vision-capable, images forwarded as-is | ❌ Not affected — non-GPT name |
-| Azure Anthropic (Claude) | Natively vision-capable, Anthropic key path | ❌ Not affected — separate key path |
-| `gpt-general` (alias) | Natively vision-capable, images forwarded as-is | ❌ Not affected — alias skips pattern |
-| `gpt-5.x` named directly | Natively vision-capable — proxy never reached | ✅ Broken |
-
-### Current Workaround
-
-Use `gpt-general` instead of a direct `gpt-5.x` model name for image-bearing
-requests. The alias resolves to the real deployment (e.g. `gpt-5.5`) on the
-Azure side, which handles vision natively. The trade-off is that `gpt-general`
-does not receive the `apply_patch` tool (see Issue 1).
-
-### Affected Proxy Files
-
-| File | Role | Fixable here? |
-|---|---|---|
-| `api/vision-bridge.js` | Works correctly for DeepSeek/MiniMax | No |
-| `api/vision.js` | Vision API calls | No |
-| `api/proxy.js` | For `gpt-5.x` directly: request aborted before arrival | No |
-
-### Related Links
-
-- [OpenAI BYOK chat with image throws error](https://forum.cursor.com/t/openai-byok-chat-with-image-throws-the-error/157088)
-
----
-
-## `/v1/responses` Provider Coverage
-
-Public `/v1/responses` is currently backed by Azure OpenAI only. Requests routed to DeepSeek, Kimi, MiniMax, or Azure Anthropic return `responses_provider_unsupported`.
-
-Use `/v1/chat/completions` for those providers.
-
-## Model Discovery Shows Two IDs
-
-Each configured model is advertised as:
-
-- bare model ID
+- `VSCODEPROXY_API_KEY`
+- `VSCODEPROXY_MODELS`
 - `vscodeproxy/<model>`
+- `azure/<model>`
 
-Use either form in VS Code or Codex CLI. Bare IDs are usually cleaner.
-
-## KV Disabled
-
-The proxy works without KV, but these optimizations are disabled:
-
-- reasoning reuse for DeepSeek, Kimi, and MiniMax
-- Azure OpenAI response ID chaining
-- Azure Anthropic thinking reuse
-- image description caching
-
-## Vision Bridge Limits
-
-DeepSeek and MiniMax image inputs are converted through a vision backend before forwarding. If the vision backend is unavailable, non-streaming all-image-failure requests return an error and streaming requests include placeholder text.
+New deployments should use `CLIPROXY_*` and `cliproxy/<model>`.

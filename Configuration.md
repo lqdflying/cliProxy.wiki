@@ -4,8 +4,8 @@
 
 | Variable | Required | Description |
 |---|---|---|
-| `VSCODEPROXY_API_KEY` | **Recommended** (required for production) | Secret the client sends as `Authorization: Bearer …` or `x-api-key`. If unset, the proxy does **not** authenticate clients (local dev only). |
-| `VSCODEPROXY_MODELS` | No | Comma- or newline-separated **bare model IDs** (no prefix). `GET /v1/models` returns them as `vscodeproxy/<id>` for client discovery. Duplicates are removed. |
+| `CLIPROXY_API_KEY` | **Recommended** (required for production) | Secret the client sends as `Authorization: Bearer …` or `x-api-key`. If unset, the proxy does **not** authenticate clients (local dev only). |
+| `CLIPROXY_MODELS` | No | Comma- or newline-separated model IDs. `GET /v1/models` returns each as a bare ID plus `cliproxy/<id>` for client discovery. Duplicates are removed. |
 | `DEEPSEEK_API_KEY` | Yes, when routing to DeepSeek | Upstream DeepSeek API key (server-side only) |
 | `DEEPSEEK_REASONING_EFFORT` | No | DeepSeek thinking effort. Default: `high`. Also accepts `max`. |
 | `KIMI_API_KEY` | Yes, when routing to Kimi | Upstream Kimi API key. For Azure Foundry Kimi routed through the `kimi` provider, set this to the Azure Foundry key |
@@ -16,14 +16,14 @@
 | `AZURE_OPENAI_ENDPOINT` | No | Override Azure OpenAI base URL. Default: `https://{resource}.cognitiveservices.azure.com`. |
 | `AZURE_ANTHROPIC_ENDPOINT` | No | Override Azure Anthropic base URL. Default: `https://{resource}.services.ai.azure.com`. |
 | `AZURE_OPENAI_REASONING_EFFORT` | No | Force `reasoning.effort` for Azure OpenAI reasoning models: `none`, `minimal`, `low`, `medium`, `high`, `xhigh` (model support varies) |
-| `AZURE_OPENAI_GENERAL_ALIAS_TARGET` | Required when clients use the alias | Real Azure OpenAI deployment that the public alias `vscodeproxy/gpt-general` resolves to (e.g. `gpt-5.5-mini`). When unset and a client requests `gpt-general`, the proxy returns `503 azure_alias_unconfigured`. |
-| `AZURE_OPENAI_GENERAL_REASONING_EFFORT` | No | Alias-only override of `reasoning.effort` for `vscodeproxy/gpt-general`. Precedence: alias env > `AZURE_OPENAI_REASONING_EFFORT` > client value. Same allowed values as `AZURE_OPENAI_REASONING_EFFORT`. |
+| `AZURE_OPENAI_GENERAL_ALIAS_TARGET` | Required when clients use the alias | Real Azure OpenAI deployment that the public alias `cliproxy/gpt-general` resolves to (e.g. `gpt-5.5-mini`). When unset and a client requests `gpt-general`, the proxy returns `503 azure_alias_unconfigured`. |
+| `AZURE_OPENAI_GENERAL_REASONING_EFFORT` | No | Alias-only override of `reasoning.effort` for `cliproxy/gpt-general`. Precedence: alias env > `AZURE_OPENAI_REASONING_EFFORT` > client value. Same allowed values as `AZURE_OPENAI_REASONING_EFFORT`. |
 | `AZURE_ANTHROPIC_THINKING` | No | Default Claude thinking mode when request omits it: `adaptive` or `disabled` |
 | `AZURE_ANTHROPIC_EFFORT` | No | Default Claude `output_config.effort` when request omits it: `low`, `medium`, `high`, or `max` |
 | `REDIS_URL` | Docker: recommended | Local Redis URL e.g. `redis://redis:6379` — takes priority over Upstash |
-| `KV_URL` | Vercel: **Yes** | Upstash Redis REST URL |
-| `KV_TOKEN` | Vercel: **Yes** | Upstash Redis read-write token |
-| `EDGEONE_KV_BINDING` | EdgeOne: no | KV namespace binding variable name in EdgeOne Pages edge functions. Default: `vscodeproxy_kv`. |
+| `KV_URL` | Vercel: recommended | Upstash Redis REST URL |
+| `KV_TOKEN` | Vercel: recommended | Upstash Redis read-write token |
+| `EDGEONE_KV_BINDING` | EdgeOne: no | KV namespace binding variable name in EdgeOne Pages Cloud Functions. Default: `cliproxy_kv`. |
 | `UPSTREAM_DEEPSEEK` | No | Override DeepSeek upstream base URL. Default: `https://api.deepseek.com`. |
 | `UPSTREAM_KIMI` | No | Override Kimi upstream base URL. Default: `https://api.moonshot.ai`. For current-code Azure Foundry Kimi, set `https://<resource>.services.ai.azure.com/openai` (without trailing `/v1/`) because the proxy appends `/v1/<path>` itself. |
 | `UPSTREAM_MINIMAX` | No | Override MiniMax upstream base URL. Default: `https://api.minimax.io`. |
@@ -33,6 +33,7 @@
 | `VISION_API_KEY` | Only if `VISION_API_PROVIDER=openai` | OpenAI API key for vision (not needed for MiniMax VL-01) |
 | `VISION_TIMEOUT_MS` | No | Per-image vision API call timeout (ms). Default: `15000`. On Vercel the function is killed at ~25 s if no initial response is sent, so a stuck vision call would block the whole request. Failed images become a placeholder; siblings still succeed. Set to `0` to disable (recommended only on Docker). |
 | `VISION_CONCURRENCY` | No | Maximum parallel vision API calls per request. Default: `2`. Lower if the vision endpoint rate-limits on bursts; raise if your quota allows. |
+| `VISION_ALLOW_REMOTE_URLS` | No | Default `false`. When false, only `data:` image URIs are sent to the vision backend. Set to `true` only if clients send remote `http(s)` image URLs and you accept the SSRF caveats in the vision docs. |
 | `DEBUG` | No | Set to `"true"` to enable verbose logs. Default: `false`. |
 | `PORT` | No | HTTP port (Docker only). Default: `3000`. |
 | `KV_TTL_SECONDS` | No | Default TTL (seconds) for cached reasoning + vision results. Default: `7200`. |
@@ -40,6 +41,9 @@
 | `UPSTREAM_CONNECT_TIMEOUT_MS` | No | Connect-phase fetch timeout (ms) for upstream providers. Default: `15000`. Cleared once headers arrive — does **not** abort streaming bodies. Set to `0` to disable. Applies on both Vercel and Docker. |
 | `STREAM_TIMEOUT_SECONDS` | No | Wall-clock cap on a streaming response. Default: `280` (Vercel) / `0` (Docker). `0` disables. |
 | `PRESTREAM_BUDGET_MS` | No | **Vercel only.** If reasoning-injection + vision conversion take longer than this, return a clean `504 prestream_timeout` instead of being killed by the platform at ~25 s. Default: `22000`. Ignored on Docker. |
+| `TRUST_PROXY` | Docker: no | Default `false`. Set `true` only behind a reverse proxy you control so `X-Forwarded-Proto` / `X-Forwarded-Host` are honored. |
+| `MAX_BODY_BYTES` | Docker: no | Request body size cap in bytes. Default: `26214400` (25 MiB). Oversized requests return `413 payload_too_large`. |
+| `OVERSIZE_DRAIN_MS` | Docker: no | After a `413`, how long to drain the body before destroying the socket. Default: `2000`; set `0` to destroy immediately. |
 | `SHUTDOWN_GRACE_MS` | No | Docker only. After `SIGTERM`/`SIGINT`, drain in-flight requests up to this many ms before forcing exit. Default: `25000`. |
 
 > [!IMPORTANT]
@@ -50,6 +54,7 @@
 >
 > - Multi-turn reasoning will fail on DeepSeek / Kimi / split-reasoning MiniMax (provider returns 400 demanding `reasoning_content`).
 > - Azure OpenAI `previous_response_id` chaining falls back to stateless mode (every turn resends the full conversation; reasoning-token costs go up substantially).
+> - Responses-to-Chat `previous_response_id` chaining for DeepSeek, Kimi, MiniMax, and Azure Anthropic cannot recover earlier turns.
 > - Claude adaptive thinking is regenerated from scratch every turn.
 > - Vision descriptions are recomputed on every paste of the same screenshot.
 >
@@ -57,7 +62,7 @@
 
 ---
 
-## Generating `VSCODEPROXY_API_KEY`
+## Generating `CLIPROXY_API_KEY`
 
 Use any long random string (treat it like a password). On Linux or macOS with OpenSSL:
 
@@ -75,7 +80,7 @@ openssl rand -base64 32 | tr -d '\n'
 
 ## Routing
 
-For the unified base URL `https://<host>/v1`, the upstream provider is chosen from the JSON `model` field by bare name pattern (case-insensitive after lowercasing). A `vscodeproxy/` prefix (or legacy `azure/`) is automatically stripped before forwarding. Requests without a model default to **DeepSeek** unless you append `?provider=kimi`, `?provider=minimax`, `?provider=azureopenai`, or `?provider=azureanthropic`.
+For the unified base URL `https://<host>/v1`, the upstream provider is chosen from the JSON `model` field by bare name pattern (case-insensitive after lowercasing). A `cliproxy/` prefix (or legacy `azure/`) is automatically stripped before forwarding. Requests without a model default to **DeepSeek** unless you append `?provider=kimi`, `?provider=minimax`, `?provider=azureopenai`, or `?provider=azureanthropic`.
 
 The proxy lowercases the model name and matches by prefix:
 
@@ -89,13 +94,15 @@ The proxy lowercases the model name and matches by prefix:
 | `o` + digit | Azure OpenAI | `o3`, `o4-mini` |
 | Azure aliases | Azure OpenAI | `gpt-general` |
 
-`GET /v1/models` is handled locally by the proxy and returns an OpenAI-compatible model list from `VSCODEPROXY_MODELS`. If `VSCODEPROXY_MODELS` is unset or empty, the endpoint returns an empty list. The endpoint follows the same `VSCODEPROXY_API_KEY` authentication as chat requests.
+`GET /v1/models` is handled locally by the proxy and returns an OpenAI-compatible model list from `CLIPROXY_MODELS`. If `CLIPROXY_MODELS` is unset or empty, the endpoint returns an empty list. The endpoint follows the same `CLIPROXY_API_KEY` authentication as chat requests.
 
 Example:
 
 ```bash
-VSCODEPROXY_MODELS=deepseek-v4-pro,kimi-k2.6,MiniMax-M2.7,claude-sonnet-4-6,gpt-5.5,gpt-general
+CLIPROXY_MODELS=deepseek-v4-pro,kimi-k2.6,MiniMax-M2.7,claude-sonnet-4-6,gpt-5.5,gpt-general
 ```
+
+Legacy `VSCODEPROXY_API_KEY`, `VSCODEPROXY_MODELS`, and `vscodeproxy/<model>` are accepted for migration. New deployments should use `CLIPROXY_*` and `cliproxy/<model>`.
 
 ### Azure Foundry Kimi endpoint reminder
 
@@ -107,7 +114,7 @@ Kimi provider code, `UPSTREAM_KIMI` is treated as the base before the proxy adds
 ```env
 UPSTREAM_KIMI=https://<resource>.services.ai.azure.com/openai
 KIMI_API_KEY=<your-azure-foundry-key>
-VSCODEPROXY_MODELS=kimi-k2.6
+CLIPROXY_MODELS=kimi-k2.6
 ```
 
 Do **not** set `UPSTREAM_KIMI` to the full official `/openai/v1/` base unless the
@@ -122,15 +129,15 @@ forwarded upstream and the `Host` header is the Azure hostname. If you still see
 HTTP `431`, redeploy the header-isolation fix and verify `UPSTREAM_REQUEST_DUMP`
 shows only the minimal upstream headers.
 
-### Azure OpenAI alias `vscodeproxy/gpt-general`
+### Azure OpenAI alias `cliproxy/gpt-general`
 
-`vscodeproxy/gpt-general` is a fixed public alias that resolves to a real Azure OpenAI deployment chosen at runtime via `AZURE_OPENAI_GENERAL_ALIAS_TARGET`. Operators can retarget the alias (e.g. `gpt-5.5` → `gpt-5.5-mini`) with a single env-var change instead of asking every client to update their model setting.
+`cliproxy/gpt-general` is a fixed public alias that resolves to a real Azure OpenAI deployment chosen at runtime via `AZURE_OPENAI_GENERAL_ALIAS_TARGET`. Operators can retarget the alias (e.g. `gpt-5.5` → `gpt-5.5-mini`) with a single env-var change instead of asking every client to update their model setting.
 
 How it works:
 
-1. The client sends `model: "vscodeproxy/gpt-general"` (or bare `gpt-general`).
+1. The client sends `model: "cliproxy/gpt-general"` (or bare `gpt-general`).
 2. The proxy resolves the alias to whatever `AZURE_OPENAI_GENERAL_ALIAS_TARGET` points at, rewrites `parsedBody.model` to the resolved deployment, and forwards to Azure.
-3. Every response chunk's `model` field is rewritten back to `vscodeproxy/gpt-general` so the client sees the alias it asked for. The resolved deployment name never leaks back.
+3. Every response chunk's `model` field is rewritten back to `cliproxy/gpt-general` so the client sees the alias it asked for. The resolved deployment name never leaks back.
 
 `AZURE_OPENAI_GENERAL_REASONING_EFFORT`, when set, applies **only** to alias requests. Precedence (highest first), all gated on the resolved deployment being a reasoning model (`gpt-5.x`, `o<digit>`):
 
@@ -138,29 +145,29 @@ How it works:
 2. `AZURE_OPENAI_REASONING_EFFORT` — global Azure OpenAI knob.
 3. Whatever the client sent.
 
-Add `gpt-general` to `VSCODEPROXY_MODELS` to expose it via `GET /v1/models`. `VSCODEPROXY_MODELS` is **discovery-only** — not an allowlist for routing, so the alias works as long as `AZURE_OPENAI_GENERAL_ALIAS_TARGET` is set, even if it's omitted from `VSCODEPROXY_MODELS`.
+Add `gpt-general` to `CLIPROXY_MODELS` to expose it via `GET /v1/models`. `CLIPROXY_MODELS` is **discovery-only** — not an allowlist for routing, so the alias works as long as `AZURE_OPENAI_GENERAL_ALIAS_TARGET` is set, even if it's omitted from `CLIPROXY_MODELS`.
 
 Diagnostics for verifying the alias path:
 
 ```text
-[vscodeProxy:proxy] AZURE_ALIAS_RESOLVED  alias: gpt-general  target: <deployment>
-[vscodeProxy:azure-openai] REASONING_EFFORT  effort: <value>  source: alias  alias: gpt-general
+[cliProxy:proxy] AZURE_ALIAS_RESOLVED  alias: gpt-general  target: <deployment>
+[cliProxy:azure-openai] REASONING_EFFORT  effort: <value>  source: alias  alias: gpt-general
 ```
 
 `source: alias` confirms the alias env won the precedence ladder. If you see `source: global` or `source: client`, the alias env was unset or set to a value outside the allowed list.
 
-## Configure VS Code / Codex CLI (or any OpenAI-compatible client)
+## Configure Codex CLI / Copilot CLI / OpenAI-Compatible Clients
 
-Use **one** OpenAI-compatible base URL. The client sends **`VSCODEPROXY_API_KEY`** (never the upstream provider keys). The proxy picks the upstream from the **model** name and adds the correct provider `Authorization` header server-side.
+Use **one** OpenAI-compatible base URL. The client sends **`CLIPROXY_API_KEY`** (never the upstream provider keys). The proxy picks the upstream from the **model** name and adds the correct provider `Authorization` header server-side.
 
 See [[Client Setup|Client-Setup]] for full configuration samples.
 
 | Mode | Base URL | How provider is chosen |
 |---|---|---|
 | **Unified (recommended)** | `https://<your-host>/v1` | From `model`: `deepseek*`, `kimi*`, `minimax*`, `claude*`, `gpt-*`, `o<digit>` |
-| **Legacy path override** | `https://<your-host>/deepseek/v1`, `/kimi/v1`, `/minimax/v1`, `/azure-openai/v1`, `/azure-anthropic/v1` | Upstream provider is fixed by the path segment only. **Authentication is unchanged:** if `VSCODEPROXY_API_KEY` is set, the client must still send it on every request (legacy URLs do **not** skip the proxy key). |
+| **Legacy path override** | `https://<your-host>/deepseek/v1`, `/kimi/v1`, `/minimax/v1`, `/azure-openai/v1`, `/azure-anthropic/v1` | Upstream provider is fixed by the path segment only. **Authentication is unchanged:** if `CLIPROXY_API_KEY` is set, the client must still send it on every request (legacy URLs do **not** skip the proxy key). |
 
-When `VSCODEPROXY_API_KEY` is unset (local dev only), no client secret is required for any path, unified or legacy.
+When `CLIPROXY_API_KEY` is unset (local dev only), no client secret is required for any path, unified or legacy.
 
 ### Example models (unified URL)
 
@@ -172,7 +179,7 @@ When `VSCODEPROXY_API_KEY` is unset (local dev only), no client secret is requir
 | Azure Foundry (OpenAI) | `gpt-5.5`, `gpt-5.3-codex`, `o4-mini` (any `gpt-*` or `o<digit>` model), or the alias `gpt-general` |
 | Azure Foundry (Claude) | `claude-sonnet-4-6`, `claude-opus-4-7`, `claude-haiku-4-5` |
 
-**Auth:** Send the proxy secret as `Authorization: Bearer <VSCODEPROXY_API_KEY>` (default) or as the `x-api-key` header.
+**Auth:** Send the proxy secret as `Authorization: Bearer <CLIPROXY_API_KEY>` (default) or as the `x-api-key` header.
 
 ---
 

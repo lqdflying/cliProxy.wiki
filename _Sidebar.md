@@ -1,4 +1,4 @@
-## vscodeProxy
+## cliProxy
 
 - [Home](Home)
 - [Client Setup](Client-Setup)
