@@ -60,6 +60,7 @@ flowchart TB
 - `/v1/chat/completions`: Azure OpenAI is called through upstream Responses and mapped back to Chat Completions; Azure Anthropic is called through Messages and mapped back to Chat Completions.
 - `/v1/responses`: Azure OpenAI uses native upstream Responses; DeepSeek, Kimi, MiniMax, and Azure Anthropic are bridged internally and mapped back to Responses JSON/SSE.
 - Function and custom Responses tools are converted to Chat Completions tools for bridged providers. Built-in tools without a Chat Completions equivalent are skipped, and malformed historical tool-call turns are repaired before forwarding upstream.
+- Tool execution is owned by the client. Responses API clients such as Codex must execute MCP, shell, web, approval, and other built-in tools locally and return tool results; cliProxy only translates the protocol subset that the upstream provider can represent.
 
 ### TLS / encryption flow
 
