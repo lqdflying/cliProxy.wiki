@@ -59,7 +59,7 @@ flowchart TB
 **Format adapters:** cliProxy preserves the public API shape the client requested.
 - `/v1/chat/completions`: Azure OpenAI is called through upstream Responses and mapped back to Chat Completions; Azure Anthropic is called through Messages and mapped back to Chat Completions.
 - `/v1/responses`: Azure OpenAI uses native upstream Responses; DeepSeek, Kimi, MiniMax, and Azure Anthropic are bridged internally and mapped back to Responses JSON/SSE.
-- Unsupported Responses tool types on bridged providers return `400 unsupported_tool_type`.
+- Function and custom Responses tools are converted to Chat Completions tools for bridged providers. Built-in tools without a Chat Completions equivalent are skipped, and malformed historical tool-call turns are repaired before forwarding upstream.
 
 ### TLS / encryption flow
 

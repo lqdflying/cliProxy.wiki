@@ -4,15 +4,9 @@
 
 `/v1/responses` is native for Azure OpenAI. For DeepSeek, Kimi, MiniMax, and Azure Anthropic, cliProxy bridges Responses requests through Chat-style upstream calls.
 
-Only Responses tool definitions that can be represented safely as Chat Completions function tools are converted. Unsupported tool types return:
+Only Responses tool definitions that can be represented safely as Chat Completions function tools are converted. Function and custom tool definitions are converted to Chat Completions function tools.
 
-```json
-{
-  "error": {
-    "code": "unsupported_tool_type"
-  }
-}
-```
+Built-in Responses tool definitions without a Chat Completions equivalent are skipped for bridged providers. Historical tool-call turns are repaired before forwarding upstream: delayed tool outputs are moved next to their assistant tool calls, missing tool outputs get an explicit placeholder result, and orphan tool outputs are dropped. This prevents Chat-only upstreams from rejecting malformed transcripts.
 
 ## KV Required For `previous_response_id` On Bridged Providers
 
